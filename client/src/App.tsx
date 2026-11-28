@@ -11,7 +11,7 @@ import {
   User, BarChart2, CalendarOff, UserCheck, RefreshCw, AlertCircle,
   TrendingUp, Star, CreditCard, Upload, FileText, Archive,
   CircleArrowRight, MessageSquare, MessageCircle, CircleDot, Trophy, FileBarChart, Bot, Download, Send,
-  ScanLine, Shield, Calendar, CalendarDays, Shuffle, MapPin, School, Bell, Search,
+  ScanLine, Shield, Calendar, CalendarDays, Shuffle, MapPin, School, Bell, Search, Sparkles,
 } from "lucide-react";
 import { usePwaInstall } from "@/hooks/use-pwa-install";
 import { SCHOOL_STAGE } from "@/lib/deployment";
@@ -63,6 +63,8 @@ import MembersPage from "@/pages/members";
 import MyChildPage from "@/pages/my-child";
 import ParentRegisterPage from "@/pages/parent-register";
 import InvitePage from "@/pages/invite";
+import LessonPlanPage from "@/pages/lesson-plan";
+import MissingGradesPage from "@/pages/missing-grades";
 import SmsPage from "@/pages/sms";
 import WhatsAppPage from "@/pages/whatsapp";
 import PaymentDemoPage from "@/pages/payment-demo";
@@ -158,6 +160,7 @@ const SECTIONS: SectionDef[] = [
       { href: "/orientation-results",  icon: Compass,        labelKey: "nav.orient_results"   },
       { href: "/transfer-results",     icon: RefreshCw,      labelKey: "nav.transfer_results" },
       { href: "/councils",             icon: ClipboardList,  labelKey: "nav.councils"         },
+      { href: "/missing-grades",       icon: UserX,          labelKey: "nav.missing_grades"   },
       { href: "/bem",                  icon: GraduationCap,  labelKey: "nav.bem"              },
     ],
   },
@@ -214,6 +217,7 @@ const SECTIONS: SectionDef[] = [
     items: [
       { href: "/assistant", icon: Bot, labelKey: "nav.assistant" },
       { href: "/pedagogy-center", icon: ClipboardList, labelKey: "nav.pedagogy" },
+      { href: "/lesson-plan", icon: Sparkles, labelKey: "nav.lesson_plan" },
     ],
   },
   {
@@ -1254,6 +1258,8 @@ function AppLayout() {
               <Route path="/orientation-results">{() => SCHOOL_STAGE === "moyen" ? <OrientationResultsPage /> : <NotFound />}</Route>
               <Route path="/transfer-results"    component={TransferResultsPage} />
               <Route path="/councils"            component={CouncilsPage} />
+              <Route path="/missing-grades"      component={MissingGradesPage} />
+              <Route path="/lesson-plan"         component={LessonPlanPage} />
               <Route path="/bem">{() => SCHOOL_STAGE === "moyen" ? <BEMPage /> : <NotFound />}</Route>
               <Route path="/bac-results">{() => SCHOOL_STAGE === "lycee" ? <BacPage /> : <NotFound />}</Route>
               <Route path="/yearend"             component={YearEnd} />

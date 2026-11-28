@@ -47,6 +47,50 @@ router.get("/grades", async (req, res): Promise<void> => {
   res.json(rows.map(r => ({ ...r, score: parseFloat(String(r.score)) })));
 });
 
+// ── GET /api/grades/missing?classe=&trimestre=&annee= ─────────────────────────
+// Students in a class with ZERO grade rows for the given term — the
+// "who hasn't been graded yet" tracker for teachers.
+router.get("/grades/missing", async (req, res): Promise<void> => {
+  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
+  const userId = req.user!.id;
+  const { classe, trimestre, annee } = req.query as Record<string, string>;
+  if (!classe || !trimestre) { res.status(400).json({ error: "classe and trimestre required" }); return; }
+
+  const trim = parseInt(trimestre, 10);
+  if (![1, 2, 3].includes(trim)) { res.status(400).json({ error: "trimestre must be 1-3" }); return; }
+
+  const stageLevels = getSchoolLevelsForRequest(req);
+  const students = await db
+    .select({ id: studentsTable.id, nomPrenom: studentsTable.nomPrenom, sexe: studentsTable.sexe })
+    .from(studentsTable)
+    .where(and(
+      eq(studentsTable.userId, userId),
+      eq(studentsTable.classe, classe),
+      annee ? eq(studentsTable.annee, annee) : undefined,
+      stageLevels.length ? inArray(studentsTable.niveau, stageLevels) : undefined,
+    ));
+  if (students.length === 0) { res.json({ students: [], total: 0, missing: 0 }); return; }
+
+  const graded = await db
+    .select({ studentId: gradesTable.studentId })
+    .from(gradesTable)
+    .where(and(
+      eq(gradesTable.userId, userId),
+      eq(gradesTable.trimestre, trim),
+      annee ? eq(gradesTable.annee, annee) : undefined,
+      inArray(gradesTable.studentId, students.map(s => s.id)),
+    ));
+  const gradedIds = new Set(graded.map(g => g.studentId));
+  const missing = students.filter(s => !gradedIds.has(s.id));
+
+  res.json({
+    total: students.length,
+    graded: students.length - missing.length,
+    missing: missing.length,
+    students: missing,
+  });
+});
+
 // ── POST /api/grades — single subject/score upsert ────────────────────────────
 // Used by the OCR review-and-save flow, which saves one row (one student, one
 // subject, one score) at a time. Unlike /grades/bulk, this only replaces the

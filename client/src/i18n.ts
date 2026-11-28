@@ -59,6 +59,8 @@ export const translations: TranslationMap = {
   "nav.assistant_section": { en: "AI Assistant", ar: "المساعد الذكي", fr: "Assistant IA" },
   "nav.assistant": { en: "Problems & Solutions", ar: "المشاكل والحلول", fr: "Problèmes & solutions" },
   "nav.pedagogy": { en: "Pedagogy & Assessment", ar: "المتابعة البيداغوجية", fr: "Suivi pédagogique" },
+  "nav.lesson_plan": { en: "Lesson Plan AI", ar: "مساعد تحضير الدرس", fr: "Plan de cours IA" },
+  "nav.missing_grades": { en: "Missing Grades", ar: "الدرجات الناقصة", fr: "Notes manquantes" },
   "nav.parent_assistant": { en: "Parent Assistant", ar: "مساعد الأولياء", fr: "Assistant des parents" },
   "nav.agent":     { en: "Desktop Agent", ar: "وكيل سطح المكتب", fr: "Agent bureau" },
 
