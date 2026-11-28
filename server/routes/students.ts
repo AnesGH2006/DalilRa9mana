@@ -13,7 +13,8 @@ import type { SchoolLevel } from "../../shared/school-stage.js";
 import { FREE_STUDENT_LIMIT } from "../../shared/subscription.js";
 import { getSchoolLevelsForRequest, getSchoolStageForRequest } from "../config/school-stage.js";
 import { SCHOOL_STAGE_LEVELS, type SchoolStage } from "../../shared/school-stage.js";
-import { normalizeLyceeFiliere, LYCEE_FILIERE_LABELS } from "../../shared/subjects.js";
+import { normalizeLyceeFiliere, LYCEE_FILIERE_LABELS, getSubjectsForLevel, calcWeightedAvg } from "../../shared/subjects.js";
+import type { Niveau, LyceeFiliere } from "../../shared/types.js";
 
 const router: IRouter = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
@@ -596,6 +597,45 @@ router.get("/stats", async (req, res): Promise<void> => {
     const average = (scores: number[]) => scores.length
       ? Math.round((scores.reduce((sum, score) => sum + score, 0) / scores.length) * 100) / 100
       : null;
+
+    // ── Per-student ANNUAL average (same logic as /api/results) ──
+    // Per trimester: Ministry __avg__ sentinel wins, else coefficient-weighted
+    // subject average. Annual = mean of available trimester averages.
+    // The previous flat mean of all grade rows ignored coefficients, mixed
+    // trimesters, and double-counted __avg__ sentinel rows.
+    const AVG_SUBJECT = "__avg__";
+    const gradeMap: Record<string, Record<string, Record<string, number>>> = {};
+    const storedAvgMap: Record<string, Record<string, number>> = {};
+    for (const g of gradeRows) {
+      const score = parseFloat(String(g.score));
+      if (!Number.isFinite(score)) continue;
+      if (g.subject === AVG_SUBJECT) {
+        storedAvgMap[g.studentId] ??= {};
+        storedAvgMap[g.studentId]![String(g.trimestre)] = score;
+      } else {
+        gradeMap[g.studentId] ??= {};
+        gradeMap[g.studentId][String(g.trimestre)] ??= {};
+        gradeMap[g.studentId][String(g.trimestre)]![g.subject] = score;
+      }
+    }
+    const studentAnnualAvg = new Map<string, number>();
+    for (const s of all) {
+      const scores = gradeMap[s.id] ?? {};
+      const stored = storedAvgMap[s.id] ?? {};
+      const subs = getSubjectsForLevel(s.niveau as Niveau, (s.filiere ?? undefined) as LyceeFiliere | undefined);
+      const avgs = (["1", "2", "3"] as const)
+        .map(t => stored[t] ?? calcWeightedAvg(scores[t] ?? {}, subs))
+        .filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+      if (avgs.length > 0) {
+        studentAnnualAvg.set(s.id, Math.round((avgs.reduce((a, b) => a + b, 0) / avgs.length) * 100) / 100);
+      }
+    }
+    const avgOfStudents = (group: typeof all): number | null => {
+      const vals = group.map(s => studentAnnualAvg.get(s.id)).filter((v): v is number => v !== undefined);
+      return vals.length
+        ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100
+        : null;
+    };
     const currentYear = new Date().getFullYear();
     const calcAge = (dob: string | null): number | null => {
       if (!dob) return null;
@@ -612,7 +652,6 @@ router.get("/stats", async (req, res): Promise<void> => {
     const byLevel = getSchoolLevelsForRequest(req).map(niveau => {
       const g = all.filter(s => s.niveau === niveau);
       const levelStudentIds = new Set(g.map(student => student.id));
-      const levelGrades = gradeRows.filter(grade => levelStudentIds.has(grade.studentId));
       const levelAbsences = absenceRows.filter(absence => levelStudentIds.has(absence.studentId));
       const ages = g.map(s => calcAge(s.dateNaissance)).filter((a): a is number => a !== null);
       const avgAge = ages.length ? Math.round((ages.reduce((s, a) => s + a, 0) / ages.length) * 10) / 10 : null;
@@ -634,7 +673,7 @@ router.get("/stats", async (req, res): Promise<void> => {
         mustarrak: g.filter(s => s.resultat === "mustarrak").length,
         nouveau: g.filter(s => s.statut === "nouveau").length,
         redoublant: g.filter(s => s.statut === "redoublant").length,
-        averageGrade: average(levelGrades.map(grade => Number(grade.score)).filter(Number.isFinite)),
+        averageGrade: avgOfStudents(g),
         justifiedHours: levelAbsences.reduce((sum, absence) => sum + absence.justifiedHours, 0),
         unjustifiedHours: levelAbsences.reduce((sum, absence) => sum + absence.unjustifiedHours, 0),
         avgAge, minAge, maxAge, ageDist,
@@ -661,9 +700,6 @@ router.get("/stats", async (req, res): Promise<void> => {
     }
     const byClass = [...classGroups.entries()].map(([key, g]) => {
       const [niveau, classe] = key.split("|") as [SchoolLevel, string];
-      const ids = new Set(g.map(s => s.id));
-      const classGrades = gradeRows.filter(gr => ids.has(gr.studentId))
-        .map(gr => Number(gr.score)).filter(Number.isFinite);
       return {
         niveau, classe,
         total: g.length,
@@ -674,7 +710,7 @@ router.get("/stats", async (req, res): Promise<void> => {
         mustarrak: g.filter(s => s.resultat === "mustarrak").length,
         nouveau: g.filter(s => s.statut === "nouveau").length,
         redoublant: g.filter(s => s.statut === "redoublant").length,
-        averageGrade: average(classGrades),
+        averageGrade: avgOfStudents(g),
       };
     }).sort((a, b) => a.niveau.localeCompare(b.niveau) || a.classe.localeCompare(b.classe, "ar"));
 
@@ -688,9 +724,6 @@ router.get("/stats", async (req, res): Promise<void> => {
       internatGroups.set(key, arr);
     }
     const byInternat = [...internatGroups.entries()].map(([internat, g]) => {
-      const ids = new Set(g.map(s => s.id));
-      const gGrades = gradeRows.filter(gr => ids.has(gr.studentId))
-        .map(gr => Number(gr.score)).filter(Number.isFinite);
       return {
         internat,
         total: g.length,
@@ -701,7 +734,7 @@ router.get("/stats", async (req, res): Promise<void> => {
         mustarrak: g.filter(s => s.resultat === "mustarrak").length,
         nouveau: g.filter(s => s.statut === "nouveau").length,
         redoublant: g.filter(s => s.statut === "redoublant").length,
-        averageGrade: average(gGrades),
+        averageGrade: avgOfStudents(g),
       };
     }).sort((a, b) => {
       const ia = internatOrder.indexOf(a.internat as any);
@@ -709,13 +742,9 @@ router.get("/stats", async (req, res): Promise<void> => {
       return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
     });
 
-    // Average grade per gender
-    const sexeByStudent = new Map(all.map(s => [s.id, s.sexe] as const));
-    const gradeScores = gradeRows
-      .map(gr => ({ score: Number(gr.score), sexe: sexeByStudent.get(gr.studentId) }))
-      .filter((g): g is { score: number; sexe: "M" | "F" } => Number.isFinite(g.score) && (g.sexe === "M" || g.sexe === "F"));
-    const boysAvgGrade = average(gradeScores.filter(g => g.sexe === "M").map(g => g.score));
-    const girlsAvgGrade = average(gradeScores.filter(g => g.sexe === "F").map(g => g.score));
+    // Average grade per gender — mean of students' annual averages
+    const boysAvgGrade = avgOfStudents(all.filter(s => s.sexe === "M"));
+    const girlsAvgGrade = avgOfStudents(all.filter(s => s.sexe === "F"));
 
     // Average grade per trimester (1/2/3)
     const gradesByTrimester = [1, 2, 3].map(trimestre => {
@@ -761,9 +790,6 @@ router.get("/stats", async (req, res): Promise<void> => {
     }
     const internatByLevel = [...internatLevelGroups.entries()].map(([key, g]) => {
       const [internat, niveau] = key.split("|") as [string, SchoolLevel];
-      const ids = new Set(g.map(s => s.id));
-      const gGrades = gradeRows.filter(gr => ids.has(gr.studentId))
-        .map(gr => Number(gr.score)).filter(Number.isFinite);
       return {
         internat,
         niveau,
@@ -773,7 +799,7 @@ router.get("/stats", async (req, res): Promise<void> => {
         admis: g.filter(s => s.resultat === "admis").length,
         nonAdmis: g.filter(s => s.resultat === "non_admis").length,
         mustarrak: g.filter(s => s.resultat === "mustarrak").length,
-        averageGrade: average(gGrades),
+        averageGrade: avgOfStudents(g),
       };
     }).filter(i => i.total > 0);
 
@@ -787,7 +813,7 @@ router.get("/stats", async (req, res): Promise<void> => {
       nouveau: all.filter(s => s.statut === "nouveau").length,
       redoublant: all.filter(s => s.statut === "redoublant").length,
       gradeCount: gradeRows.length,
-      averageGrade: average(gradeRows.map(grade => Number(grade.score)).filter(Number.isFinite)),
+      averageGrade: avgOfStudents(all),
       boysAvgGrade,
       girlsAvgGrade,
       gradesBySubject,
