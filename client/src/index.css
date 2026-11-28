@@ -204,6 +204,8 @@
 
   html {
     scroll-behavior: smooth;
+    /* Global +10% font scale — scales all rem-based Tailwind text sizes. */
+    font-size: 110%;
   }
 
   body {
