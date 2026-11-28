@@ -27,3 +27,20 @@ export const STAFF_PLAN_PRICE_DZD = 1000;
 /** Parent subscription for child progress and timetable monitoring. */
 export const PARENT_PLAN = "parent";
 export const PARENT_PLAN_PRICE_DZD = 500;
+
+/** Grace window after expiry during which paid features keep working. */
+export const SUBSCRIPTION_GRACE_DAYS = 3;
+const GRACE_MS = SUBSCRIPTION_GRACE_DAYS * 86400000;
+
+/**
+ * True when the subscription still covers `now` — either unexpired, or
+ * expired within the grace window. `null`/missing expiry = no time limit.
+ */
+export function subscriptionStillValid(
+  expiresAt: string | Date | null | undefined,
+  now: number = Date.now(),
+): boolean {
+  if (!expiresAt) return true;
+  const t = new Date(expiresAt).getTime();
+  return Number.isFinite(t) && t > now - GRACE_MS;
+}

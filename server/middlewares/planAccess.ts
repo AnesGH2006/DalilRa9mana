@@ -1,6 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
 import { hasOwnStaffSubscription } from "./staffAccess.js";
-import { PRO_ONLY_PREFIXES } from "../../shared/subscription.js";
+import { PRO_ONLY_PREFIXES, subscriptionStillValid } from "../../shared/subscription.js";
 
 /**
  * Pro-plan gate for premium school features (census, exam reports, FET, RGF).
@@ -25,7 +25,7 @@ export function requireProPlan(req: Request, res: Response, next: NextFunction):
     expiresAt = req.user.subscriptionExpiresAt as any;
   }
 
-  const unexpired = !expiresAt || new Date(expiresAt).getTime() > Date.now();
+  const unexpired = subscriptionStillValid(expiresAt);
   if (plan === "pro" && status === "active" && unexpired) { next(); return; }
 
   res.status(403).json({
@@ -89,7 +89,7 @@ export function requirePaidPlan(req: Request, res: Response, next: NextFunction)
   const plan = isSchoolStaff ? member?.schoolSubscriptionPlan : user.subscriptionPlan;
   const status = isSchoolStaff ? member?.schoolSubscriptionStatus : user.subscriptionStatus;
   const expiresAt = isSchoolStaff ? member?.schoolSubscriptionExpiresAt : user.subscriptionExpiresAt;
-  const unexpired = !expiresAt || new Date(expiresAt).getTime() > Date.now();
+  const unexpired = subscriptionStillValid(expiresAt);
   if ((plan === "basic" || plan === "pro") && status === "active" && unexpired) {
     next();
     return;

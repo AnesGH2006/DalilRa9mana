@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import {
   Users, UserCheck, UserX, Pencil, School, MapPin, Calendar,
   GraduationCap, TrendingUp, BarChart3, Award, Baby, LayoutDashboard,
-  ArrowUpLeft,
+  ArrowUpLeft, CalendarOff, FileText, ClipboardList, Settings, CreditCard,
 } from "lucide-react";
 import { CountUp } from "@/components/count-up";
 import { SCHOOL_STAGE } from "@/lib/deployment";
@@ -111,6 +111,53 @@ function StatCard({
   );
 }
 
+const PINNABLE_PAGES = [
+  { href: "/absences", label: "الغيابات", desc: "تسجيل ومتابعة الغياب اليومي.", icon: CalendarOff },
+  { href: "/analytics", label: "التحليلات", desc: "مؤشرات وإحصائيات المؤسسة.", icon: BarChart3 },
+  { href: "/reports", label: "التقارير", desc: "تقارير رسمية وجاهزة للطباعة.", icon: FileText },
+  { href: "/exam-results", label: "نتائج الامتحانات", desc: "نتائج الفصول والامتحانات.", icon: ClipboardList },
+  { href: "/timetable", label: "الاستعمال", desc: "جداول الأساتذة والأقسام.", icon: Calendar },
+  { href: "/members", label: "الأعضاء", desc: "إدارة الأساتذة وطاقم المؤسسة.", icon: Users },
+  { href: "/settings", label: "الإعدادات", desc: "إعدادات الحساب والمؤسسة.", icon: Settings },
+  { href: "/subscription", label: "الاشتراك", desc: "الباقة الحالية والتجديد.", icon: CreditCard },
+];
+const PINS_KEY = "dashboard_pins";
+
+function usePinnedPages() {
+  const [pins, setPins] = useState<string[]>(() => {
+    try { return JSON.parse(localStorage.getItem(PINS_KEY) ?? "[]"); } catch { return []; }
+  });
+  const save = (next: string[]) => {
+    setPins(next);
+    localStorage.setItem(PINS_KEY, JSON.stringify(next));
+  };
+  return { pins, save };
+}
+
+function QuickLinksPicker({ pins, onChange, onClose }: { pins: string[]; onChange: (p: string[]) => void; onClose: () => void }) {
+  const toggle = (href: string) => {
+    onChange(pins.includes(href) ? pins.filter(p => p !== href) : [...pins, href]);
+  };
+  return (
+    <div className="surface-panel p-4 space-y-2">
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-bold">تخصيص الروابط السريعة</h3>
+        <button onClick={onClose} className="text-xs text-muted-foreground hover:text-foreground">إغلاق ✕</button>
+      </div>
+      <p className="text-xs text-muted-foreground">اختر الصفحات التي تظهر كروابط سريعة أسفل لوحة التحكم.</p>
+      <div className="grid gap-1.5 sm:grid-cols-2">
+        {PINNABLE_PAGES.map(p => (
+          <label key={p.href} className="flex items-center gap-2 text-sm cursor-pointer rounded-lg px-2 py-1.5 hover:bg-muted/50">
+            <input type="checkbox" checked={pins.includes(p.href)} onChange={() => toggle(p.href)} className="accent-blue-600" />
+            <span className="font-semibold">{p.label}</span>
+            <span className="text-[11px] text-muted-foreground">{p.desc}</span>
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function QuickActionCard({
   title,
   description,
@@ -152,6 +199,9 @@ function QuickActionCard({
 
 export default function Dashboard() {
   const { t } = useLanguage();
+  const { pins, save: setPins } = usePinnedPages();
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const pinnedCards = PINNABLE_PAGES.filter(p => pins.includes(p.href));
   const { toast } = useToast();
   const years = getAcademicYears();
 
@@ -328,7 +378,24 @@ export default function Dashboard() {
           icon={GraduationCap}
           gradient="from-amber-500 to-orange-600"
         />
+        <QuickActionCard
+          title="تخصيص"
+          description="اختر الصفحات التي تظهر كروابط سريعة."
+          onClick={() => setPickerOpen(o => !o)}
+          icon={Settings}
+          gradient="from-slate-500 to-slate-600"
+        />
       </div>
+
+      {pickerOpen && <QuickLinksPicker pins={pins} onChange={setPins} onClose={() => setPickerOpen(false)} />}
+
+      {pinnedCards.length > 0 && (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          {pinnedCards.map(p => (
+            <QuickActionCard key={p.href} title={p.label} description={p.desc} href={p.href} icon={p.icon} gradient="from-sky-500 to-blue-600" />
+          ))}
+        </div>
+      )}
 
       {/* School Info Card */}
       <AnimatePresence mode="wait">

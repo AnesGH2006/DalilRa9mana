@@ -662,6 +662,47 @@ export default function PaywallScreen() {
           </div>
         )}
 
+        <section className="pw-section">
+          <h2>مقارنة الباقات</h2>
+          <div style={{ overflowX: "auto", border: "1px solid #eef2f7", borderRadius: 14 }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, minWidth: 520 }}>
+              <thead>
+                <tr style={{ background: "#f8fafc", textAlign: "right" }}>
+                  <th style={{ padding: "10px 14px", fontWeight: 700, color: "#64748b" }}>الميزة</th>
+                  <th style={{ padding: "10px 14px", fontWeight: 800, color: "#0f172a" }}>مجانية</th>
+                  <th style={{ padding: "10px 14px", fontWeight: 800, color: "#0f172a" }}>Basic · 2000 دج</th>
+                  <th style={{ padding: "10px 14px", fontWeight: 800, color: "#7c3aed" }}>Pro · 3000 دج</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[
+                  ["عدد التلاميذ", "حتى 50", "غير محدود", "غير محدود"],
+                  ["الحضور والغياب", "أساسي", "كامل + تنبيهات", "كامل + تنبيهات"],
+                  ["إدخال الدرجات", "يدوي", "يدوي + OCR + Excel", "يدوي + OCR + Excel"],
+                  ["لوحة القيادة والتحليلات", "مبسطة", "متقدمة", "متقدمة"],
+                  ["الإحصاء الشامل (Census)", "—", "—", "✓"],
+                  ["التقارير الرسمية (اختبارات/تفويج)", "—", "—", "✓"],
+                  ["استيراد الجداول FET", "—", "—", "✓"],
+                  ["التقرير العام RGF", "—", "—", "✓"],
+                  ["أعضاء المؤسسة", "1", "غير محدود", "غير محدود"],
+                  ["التنبيهات الفورية للأولياء", "—", "✓", "✓"],
+                ].map(([feat, free, basic, pro], i) => (
+                  <tr key={i} style={{ borderTop: "1px solid #f1f5f9" }}>
+                    <td style={{ padding: "9px 14px", color: "#334155", fontWeight: 600 }}>{feat}</td>
+                    {[free, basic, pro].map((v, j) => (
+                      <td key={j} style={{
+                        padding: "9px 14px", textAlign: "center",
+                        color: v === "—" ? "#cbd5e1" : j === 2 ? "#7c3aed" : "#0f172a",
+                        fontWeight: v === "—" ? 400 : 700,
+                      }}>{v}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
         {ccpDone.length > 0 && (
           <section className="pw-section">
             <h2>طلبات الدفع عبر CCP</h2>

@@ -7,6 +7,7 @@ import XLSX from "xlsx";
 import { eq, and, asc, desc, inArray, like } from "drizzle-orm";
 import { db, dailyAbsenceReportsTable, studentDailyAttendanceTable, studentsTable } from "../../shared/db.js";
 import { notifyParentOfAbsence } from "../services/absenceAlerts.js";
+import { maybeAlertOwnerAbsences } from "../services/ownerAlerts.js";
 import { buildMonthlyAbsenceWorkbook } from "../lib/absenceMonthlyExport.js";
 import { logger } from "../lib/logger.js";
 import { getSchoolLevelsForRequest } from "../config/school-stage.js";
@@ -132,6 +133,7 @@ router.post("/absences/daily-students", async (req, res): Promise<void> => {
     await Promise.all(newlyAbsent.map(async studentId => {
       try {
         await notifyParentOfAbsence({ schoolUserId: userId, studentId, annee: schoolYear, date: attendanceDate });
+        void maybeAlertOwnerAbsences({ schoolUserId: userId, studentId, annee: schoolYear });
       } catch (error) {
         logger.error({ err: error, studentId, attendanceDate }, "Daily absence parent alert failed");
       }

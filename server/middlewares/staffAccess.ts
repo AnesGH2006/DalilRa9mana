@@ -4,7 +4,10 @@ import {
   STAFF_PLAN_PRICE_DZD,
   PARENT_PLAN,
   PARENT_PLAN_PRICE_DZD,
+  SUBSCRIPTION_GRACE_DAYS,
 } from "../../shared/subscription.js";
+
+const GRACE_MS = SUBSCRIPTION_GRACE_DAYS * 86400000;
 
 export { STAFF_PLAN, STAFF_PLAN_PRICE_DZD, PARENT_PLAN, PARENT_PLAN_PRICE_DZD };
 
@@ -34,7 +37,7 @@ export function hasOwnStaffSubscription(user: SubscriptionFields | undefined | n
   if (String(user.subscriptionStatus) !== "active") return false;
   if (!user.subscriptionExpiresAt) return false;
   const expires = new Date(String(user.subscriptionExpiresAt)).getTime();
-  return Number.isFinite(expires) && expires > Date.now();
+  return Number.isFinite(expires) && expires > Date.now() - GRACE_MS;
 }
 
 /**
@@ -52,14 +55,14 @@ export function canUseStaffFeature(req: Request, feature: StaffFeature): boolean
   if (!member) {
     if (req.user.role === "admin") return true;
     const expires = req.user.subscriptionExpiresAt ? new Date(String(req.user.subscriptionExpiresAt)).getTime() : null;
-    return String(req.user.subscriptionStatus) === "active" && (!expires || expires > Date.now());
+    return String(req.user.subscriptionStatus) === "active" && (!expires || expires > Date.now() - GRACE_MS);
   }
   if (member.role === "parent") return false;
 
   const schoolPlan = String(member.schoolSubscriptionPlan);
   const schoolExpires = member.schoolSubscriptionExpiresAt ? new Date(member.schoolSubscriptionExpiresAt).getTime() : null;
   const schoolPaid = String(member.schoolSubscriptionStatus) === "active"
-    && (!schoolExpires || schoolExpires > Date.now())
+    && (!schoolExpires || schoolExpires > Date.now() - GRACE_MS)
     && (schoolPlan === "basic" || schoolPlan === "pro");
   if (schoolPaid) return true;
 

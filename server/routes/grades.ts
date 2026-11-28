@@ -11,6 +11,7 @@ import { FREE_STUDENT_LIMIT } from "../../shared/subscription.js";
 import { notifyParentOfAbsence } from "../services/absenceAlerts.js";
 import { enqueueAbsenceAlert } from "../services/notificationQueue.js";
 import { notifyParentOfGrades } from "../services/gradeAlerts.js";
+import { maybeAlertOwnerLowGrade } from "../services/ownerAlerts.js";
 import { getSchoolLevelsForRequest } from "../config/school-stage.js";
 
 const router: IRouter = Router();
@@ -107,6 +108,7 @@ router.post("/grades", async (req, res): Promise<void> => {
       trimestre,
       grades: [{ subject, score, gradeType }],
     }).catch(error => req.log?.error?.({ error, studentId }, "Grade parent alert failed"));
+    void maybeAlertOwnerLowGrade({ schoolUserId: userId, studentId, subject, score: Number(score) });
   }
 
   logAudit({
@@ -227,6 +229,9 @@ router.post("/grades/bulk", async (req, res): Promise<void> => {
       trimestre,
       grades: validGrades.map(([subject, score]) => ({ subject, score, gradeType })),
     }).catch(error => req.log?.error?.({ error, studentId: student.id }, "Bulk grade parent alert failed"));
+    for (const [subject, score] of validGrades) {
+      void maybeAlertOwnerLowGrade({ schoolUserId: userId, studentId: student.id, subject, score });
+    }
   }
 
   req.log.info(

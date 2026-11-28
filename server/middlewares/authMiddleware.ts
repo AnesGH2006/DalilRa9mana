@@ -5,6 +5,7 @@ import { db, notificationsTable, schoolInfoTable, schoolMembersTable, usersTable
 import type { AuthUser, MemberContext, SchoolSubscriptionPlan } from "../../shared/types.js";
 import { DEFAULT_STAFF_PERMISSIONS, normalizeStaffPermissions } from "../../shared/member-permissions.js";
 import { SCHOOL_STAGE } from "../config/school-stage.js";
+import { maybeSendOwnerDigest } from "../services/ownerDigest.js";
 import { isSchoolStage, type SchoolStage } from "../../shared/school-stage.js";
 
 declare global {
@@ -78,6 +79,7 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
       .where(eq(usersTable.id, session.user.id))
       .catch(() => { /* best-effort analytics write */ });
     void maybeNotifySubscriptionExpiring(currentUser);
+    void maybeSendOwnerDigest(session.user.id);
   }
 
   // Enrich with member context if this user is a teacher/parent sub-account
