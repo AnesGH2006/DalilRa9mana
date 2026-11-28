@@ -520,6 +520,28 @@ export default function AnalyticsPage() {
         </motion.div>
       </div>
 
+      {/* Section quick-nav */}
+      {!loading && stats && stats.total > 0 && (
+        <div className="sticky top-0 z-20 -mx-1 px-1 py-1.5 bg-background/85 backdrop-blur-md flex flex-wrap gap-1.5 no-print">
+          {[
+            ["sec-kpi", "نظرة عامة"],
+            ["sec-charts", "الرسوم والتوزيعات"],
+            ["sec-breakdown", "معدلات مفصلة"],
+            ["sec-internat", "التمدرس"],
+            ["sec-absent", "الغيابات"],
+            ["sec-classes", "الأقسام"],
+          ].map(([id, label]) => (
+            <button
+              key={id}
+              onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })}
+              className="px-3 py-1.5 rounded-full text-[11px] font-bold bg-muted/60 hover:bg-violet-100 dark:hover:bg-violet-950/40 hover:text-violet-700 dark:hover:text-violet-300 text-muted-foreground transition-colors"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* ── Compare mode ── */}
       <AnimatePresence mode="wait">
         {compareMode && (
@@ -569,7 +591,8 @@ export default function AnalyticsPage() {
         <>
           {/* KPI cards */}
           <motion.div
-            className="grid grid-cols-2 md:grid-cols-4 gap-4"
+            id="sec-kpi"
+            className="grid grid-cols-2 md:grid-cols-4 gap-4 scroll-mt-16"
             initial="initial" animate="animate"
             variants={{ animate: { transition: { staggerChildren: 0.07 } } }}
           >
@@ -607,7 +630,7 @@ export default function AnalyticsPage() {
             ))}
           </motion.div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+          <div id="sec-charts" className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 scroll-mt-16">
             {/* Gender Pie */}
             <motion.div variants={cardVariants} initial="initial" animate="animate" whileHover={{ y: -3 }} transition={{ type: "spring", stiffness: 200 }}>
               <Card className="shadow-md border-0 bg-gradient-to-br from-card to-muted/30 h-full">
@@ -1158,8 +1181,8 @@ export default function AnalyticsPage() {
 
             {/* ── Gender average grade (real per-gender grade data) ── */}
             {(stats.boysAvgGrade !== null || stats.girlsAvgGrade !== null) && (
-              <motion.div variants={cardVariants} initial="initial" animate="animate" whileHover={{ y: -2 }}
-                transition={{ type: "spring", stiffness: 200 }} className="md:col-span-2 xl:col-span-3">
+              <motion.div id="sec-breakdown" variants={cardVariants} initial="initial" animate="animate" whileHover={{ y: -2 }}
+                transition={{ type: "spring", stiffness: 200 }} className="md:col-span-2 xl:col-span-3 scroll-mt-16">
                 <Card className="shadow-md border-0 bg-gradient-to-br from-card to-muted/20">
                   <CardHeader className="pb-2">
                     <CardTitle className="text-sm font-bold flex items-center gap-2">
@@ -1197,8 +1220,8 @@ export default function AnalyticsPage() {
 
             {/* ── Internat (نظام التمدرس) breakdown ── */}
             {(stats.byInternat?.length ?? 0) > 0 && stats.byInternat.some(i => i.total > 0) && (
-              <motion.div variants={cardVariants} initial="initial" animate="animate"
-                className="md:col-span-2 xl:col-span-3">
+              <motion.div id="sec-internat" variants={cardVariants} initial="initial" animate="animate"
+                className="md:col-span-2 xl:col-span-3 scroll-mt-16">
                 <Card className="shadow-md border-0">
                   <CardHeader className="pb-2">
                     <CardTitle className="text-sm font-bold flex items-center gap-2">
@@ -1383,8 +1406,8 @@ export default function AnalyticsPage() {
 
             {/* ── Top absent students ── */}
             {(stats.topAbsentStudents?.length ?? 0) > 0 && (
-              <motion.div variants={cardVariants} initial="initial" animate="animate"
-                className="md:col-span-2 xl:col-span-3">
+              <motion.div id="sec-absent" variants={cardVariants} initial="initial" animate="animate"
+                className="md:col-span-2 xl:col-span-3 scroll-mt-16">
                 <Card className="shadow-md border-0">
                   <CardHeader className="pb-2">
                     <CardTitle className="text-sm font-bold flex items-center gap-2">
@@ -1445,8 +1468,8 @@ export default function AnalyticsPage() {
 
             {/* ── Per-class breakdown ── */}
             {(stats.byClass?.length ?? 0) > 0 && (
-              <motion.div variants={cardVariants} initial="initial" animate="animate"
-                className="md:col-span-2 xl:col-span-3">
+              <motion.div id="sec-classes" variants={cardVariants} initial="initial" animate="animate"
+                className="md:col-span-2 xl:col-span-3 scroll-mt-16">
                 <Card className="shadow-md border-0">
                   <CardHeader className="pb-2">
                     <CardTitle className="text-sm font-bold flex items-center gap-2">
