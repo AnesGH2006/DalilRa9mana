@@ -444,6 +444,8 @@ export const schoolMembersTable = pgTable("school_members", {
   permissions: jsonb("permissions").$type<string[]>(),
   /** For parents: the student they are the guardian of */
   linkedStudentId: varchar("linked_student_id", { length: 64 }).references(() => studentsTable.id, { onDelete: "set null" }),
+  /** Shareable invite link token — lets the member self-link their account. */
+  inviteToken: varchar("invite_token", { length: 64 }).unique(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

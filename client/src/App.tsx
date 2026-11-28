@@ -11,7 +11,7 @@ import {
   User, BarChart2, CalendarOff, UserCheck, RefreshCw, AlertCircle,
   TrendingUp, Star, CreditCard, Upload, FileText, Archive,
   CircleArrowRight, MessageSquare, MessageCircle, CircleDot, Trophy, FileBarChart, Bot, Download, Send,
-  ScanLine, Shield, Calendar, CalendarDays, Shuffle, MapPin, School,
+  ScanLine, Shield, Calendar, CalendarDays, Shuffle, MapPin, School, Bell,
 } from "lucide-react";
 import { usePwaInstall } from "@/hooks/use-pwa-install";
 import { SCHOOL_STAGE } from "@/lib/deployment";
@@ -62,6 +62,7 @@ import UploadGradesOcrPage from "@/pages/upload-grades-ocr";
 import MembersPage from "@/pages/members";
 import MyChildPage from "@/pages/my-child";
 import ParentRegisterPage from "@/pages/parent-register";
+import InvitePage from "@/pages/invite";
 import SmsPage from "@/pages/sms";
 import WhatsAppPage from "@/pages/whatsapp";
 import PaymentDemoPage from "@/pages/payment-demo";
@@ -640,6 +641,111 @@ function ThemeButton() {
 }
 
 // ── Top Navigation Bar ────────────────────────────────────────────────────────
+interface InboxNotification {
+  id: string;
+  title: string;
+  body: string;
+  type: string;
+  read: boolean;
+  createdAt: string;
+  metadata?: { url?: string } | null;
+}
+
+function NotificationBell() {
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState<InboxNotification[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const BASE = import.meta.env.BASE_URL;
+
+  const load = async () => {
+    try {
+      const res = await fetch(`${BASE}api/notifications/inbox`, { credentials: "include" });
+      if (res.ok) {
+        const body = await res.json();
+        setItems(body.notifications ?? []);
+      }
+    } catch { /* ignore */ }
+    setLoaded(true);
+  };
+
+  useEffect(() => {
+    void load();
+    const t = setInterval(load, 120000);
+    return () => clearInterval(t);
+  }, []);
+
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onClick);
+    return () => document.removeEventListener("mousedown", onClick);
+  }, []);
+
+  const unread = items.filter(n => !n.read).length;
+  const toggle = () => { setOpen(o => !o); if (!loaded) void load(); };
+
+  const markRead = async (n: InboxNotification) => {
+    if (!n.read) {
+      setItems(prev => prev.map(x => x.id === n.id ? { ...x, read: true } : x));
+      fetch(`${BASE}api/notifications/inbox/${encodeURIComponent(n.id)}/read`, {
+        method: "POST", credentials: "include",
+      }).catch(() => {});
+    }
+    const target = typeof n.metadata?.url === "string" ? n.metadata.url : "";
+    if (target) window.location.href = `${BASE}${target.replace(/^\//, "")}`;
+  };
+
+  return (
+    <div ref={ref} className="relative">
+      <motion.button
+        whileTap={{ scale: 0.9 }}
+        onClick={toggle}
+        aria-label="الإشعارات"
+        className={`relative flex items-center justify-center w-8 h-8 rounded-lg transition-colors ${
+          open ? "bg-blue-50 dark:bg-blue-950/40 text-blue-600" : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
+        }`}
+      >
+        <Bell className="w-4 h-4" />
+        {unread > 0 && (
+          <span className="absolute -top-1 -end-1 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center">
+            {unread > 9 ? "9+" : unread}
+          </span>
+        )}
+      </motion.button>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, y: -4, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -4, scale: 0.98 }}
+            transition={{ duration: 0.15 }}
+            className="absolute end-0 top-10 z-50 w-80 max-h-96 overflow-y-auto rounded-xl border bg-popover shadow-xl"
+            dir="rtl"
+          >
+            <div className="px-3 py-2 border-b text-xs font-bold text-muted-foreground">الإشعارات</div>
+            {items.length === 0 ? (
+              <p className="px-3 py-6 text-center text-xs text-muted-foreground">لا إشعارات بعد</p>
+            ) : items.slice(0, 20).map(n => (
+              <button
+                key={n.id}
+                onClick={() => markRead(n)}
+                className={`w-full text-start px-3 py-2.5 border-b last:border-0 hover:bg-muted/50 transition-colors ${n.read ? "opacity-60" : ""}`}
+              >
+                <p className="text-xs font-bold flex items-center gap-1.5">
+                  {!n.read && <span className="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0" />}
+                  {n.title}
+                </p>
+                <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-2">{n.body}</p>
+                <p className="text-[10px] text-muted-foreground/70 mt-1">{new Date(n.createdAt).toLocaleString("ar-DZ")}</p>
+              </button>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
 function TopNav() {
   const { user, logout } = useAuth();
   const { t } = useLanguage();
@@ -747,6 +853,7 @@ function TopNav() {
               </motion.button>
             </>
           )}
+          <NotificationBell />
           <LangButtons />
           <ThemeButton />
           {/* Desktop user avatar + logout */}
@@ -1382,6 +1489,7 @@ export default function App() {
         {/* Public routes — no auth required */}
         <Switch>
           <Route path="/parent-register" component={ParentRegisterPage} />
+          <Route path="/invite/:token" component={InvitePage} />
           <Route>
             <AuthGate />
           </Route>

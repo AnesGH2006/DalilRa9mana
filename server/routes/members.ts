@@ -12,6 +12,7 @@
  * POST   /api/parent-register   — parent claims their child using school join code + student national ID
  */
 import { Router, type Request, type Response } from "express";
+import crypto from "crypto";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { assessmentEventsTable, db, schoolMembersTable, studentsTable, gradesTable, absencesTable, studentDailyAttendanceTable, schoolInfoTable, timetableTeachersTable, timetableRoomsTable, timetableSlotsTable, type AssessmentEvent, type TimetableSlot } from "../../shared/db.js";
 import { deleteCachedJson, getCachedJson, setCachedJson } from "../services/redisCache.js";
@@ -129,6 +130,7 @@ router.post("/members", async (req: Request, res: Response): Promise<void> => {
       phone: phone?.trim() || null,
       assignedClasses: assignedClasses ?? [],
       linkedStudentId: null,
+      inviteToken: crypto.randomBytes(16).toString("hex"),
     })
     .returning();
 

@@ -19,7 +19,7 @@ function isParent(req: any): boolean {
 }
 
 router.get("/notifications/inbox", async (req, res): Promise<void> => {
-  if (!isParent(req) || !req.user) { res.status(403).json({ error: "Parents only" }); return; }
+  if (!req.isAuthenticated() || !req.user) { res.status(401).json({ error: "Unauthorized" }); return; }
   const notifications = await db.select({
     id: notificationsTable.id,
     title: notificationsTable.title,
@@ -27,6 +27,7 @@ router.get("/notifications/inbox", async (req, res): Promise<void> => {
     type: notificationsTable.type,
     read: notificationsTable.read,
     createdAt: notificationsTable.createdAt,
+    metadata: notificationsTable.metadata,
   }).from(notificationsTable)
     .where(eq(notificationsTable.userId, req.user.id))
     .orderBy(desc(notificationsTable.createdAt))
@@ -35,7 +36,7 @@ router.get("/notifications/inbox", async (req, res): Promise<void> => {
 });
 
 router.post("/notifications/inbox/:id/read", async (req, res): Promise<void> => {
-  if (!isParent(req) || !req.user) { res.status(403).json({ error: "Parents only" }); return; }
+  if (!req.isAuthenticated() || !req.user) { res.status(401).json({ error: "Unauthorized" }); return; }
   const [notification] = await db.update(notificationsTable)
     .set({ read: true })
     .where(and(

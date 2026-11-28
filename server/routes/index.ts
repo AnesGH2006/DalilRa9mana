@@ -39,6 +39,7 @@ import whatsappRouter from "./whatsapp.js";
 import parentLinkRouter from "./Parent-link.js";
 import reviewsRouter from "./reviews.js";
 import trackRouter from "./track.js";
+import invitesRouter from "./invites.js";
 const router: IRouter = Router();
 
 router.use(memberPermissionMiddleware);
@@ -53,6 +54,8 @@ router.use(parentLinkRouter);
 router.use(reviewsRouter);
 // Page-view tracking — any authenticated user, any plan.
 router.use(trackRouter);
+// Staff invite links — invitees may not have a paid plan yet.
+router.use(invitesRouter);
 router.use(requirePaidPlan);
   router.use(smsRouter);
   router.use(whatsappRouter);

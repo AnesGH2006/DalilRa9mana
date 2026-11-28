@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/select";
 import {
   Users, UserPlus, Trash2, Pencil, GraduationCap,
-  UserCheck, AlertCircle, BookOpen, Copy, Check,
+  UserCheck, AlertCircle, BookOpen, Copy, Check, Link2,
   ShieldCheck, MessageSquare, ExternalLink,
 } from "lucide-react";
 import {
@@ -48,6 +48,7 @@ interface Member {
   assignedClasses: string[];
   permissions: StaffPermission[] | null;
   linkedStudentId: string | null;
+  inviteToken?: string | null;
   createdAt: string;
 }
 
@@ -291,6 +292,7 @@ export default function MembersPage() {
                           : undefined}
                         onEdit={() => openEdit(m)}
                         onDelete={() => setDeleteId(m.id)}
+                        inviteUrl={m.inviteToken ? `${window.location.origin}/invite/${m.inviteToken}` : null}
                       />
                     ))
                   )}
@@ -477,16 +479,25 @@ export default function MembersPage() {
 }
 
 // ── MemberCard ────────────────────────────────────────────────────────────────
-function MemberCard({ member, meta, extra, readOnly, onEdit, onDelete }: {
+function MemberCard({ member, meta, extra, readOnly, inviteUrl, onEdit, onDelete }: {
   member: Member;
   meta: typeof ROLE_META[MemberRole];
   extra?: string;
   readOnly?: boolean;
+  inviteUrl?: string | null;
   onEdit?: () => void;
   onDelete: () => void;
 }) {
   const { t } = useLanguage();
+  const [inviteCopied, setInviteCopied] = useState(false);
   const Icon = meta.icon;
+  const copyInvite = () => {
+    if (!inviteUrl) return;
+    navigator.clipboard.writeText(inviteUrl).then(() => {
+      setInviteCopied(true);
+      setTimeout(() => setInviteCopied(false), 2000);
+    });
+  };
   return (
     <div className="flex items-center justify-between gap-3 rounded-lg border bg-background/60 px-3 py-2.5">
       <div className="min-w-0 flex-1">
@@ -508,6 +519,11 @@ function MemberCard({ member, meta, extra, readOnly, onEdit, onDelete }: {
         )}
       </div>
       <div className="flex items-center gap-1 shrink-0">
+        {inviteUrl && !member.memberUserId && (
+          <Button size="icon" variant="ghost" title="نسخ رابط الدعوة" className="h-7 w-7 text-muted-foreground hover:text-blue-500" onClick={copyInvite}>
+            {inviteCopied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Link2 className="w-3.5 h-3.5" />}
+          </Button>
+        )}
         {!readOnly && onEdit && (
           <Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground hover:text-foreground" onClick={onEdit}>
             <Pencil className="w-3.5 h-3.5" />
