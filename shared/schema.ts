@@ -758,3 +758,20 @@ export const siteSettingsTable = pgTable("site_settings", {
 });
 
 export type SiteSetting = typeof siteSettingsTable.$inferSelect;
+
+/**
+ * Automatic data backups — a JSONB snapshot of the owner's core school data,
+ * created weekly by the throttled auth middleware. Keeps the newest 4.
+ */
+export const dataBackupsTable = pgTable("data_backups", {
+  id: varchar("id", { length: 64 }).primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => usersTable.id, { onDelete: "cascade" }),
+  /** Snapshot payload: { students, grades, absences, dailyAttendance, schoolInfo, ... } */
+  data: jsonb("data").notNull(),
+  rowCount: integer("row_count").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("IDX_data_backups_user_created").on(table.userId, table.createdAt),
+]);
+
+export type DataBackup = typeof dataBackupsTable.$inferSelect;

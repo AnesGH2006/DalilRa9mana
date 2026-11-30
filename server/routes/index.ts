@@ -41,6 +41,7 @@ import reviewsRouter from "./reviews.js";
 import trackRouter from "./track.js";
 import invitesRouter from "./invites.js";
 import lessonPlanRouter from "./lessonPlan.js";
+import backupRouter from "./backup.js";
 const router: IRouter = Router();
 
 router.use(memberPermissionMiddleware);
@@ -69,6 +70,7 @@ router.use(adminRouter);
 router.use(absencesRouter);
 router.use(assistantRouter);
 router.use(lessonPlanRouter);
+router.use(backupRouter);
 router.use(parentAssistantRouter);
 router.use(orientationRouter);
 router.use(agentRouter);

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { School, User, Save, KeyRound, Sparkles, ArrowLeftRight } from "lucide-react";
+import { School, User, Save, KeyRound, Sparkles, ArrowLeftRight, DatabaseBackup, Download } from "lucide-react";
 import { ReviewForm } from "@/components/review-form";
 import { useSchoolStage } from "@/hooks/use-school-stage";
 import { SCHOOL_STAGE } from "@/lib/deployment";
@@ -72,8 +72,39 @@ export default function Settings() {
 
   const [form, setForm] = useState({ nom: "", wilaya: "", commune: "", annee: "2026-2027", directeur: "", phone: "", supportPhone: "" });
 
+  const [snapshots, setSnapshots] = useState<{ id: string; rowCount: number; createdAt: string }[]>([]);
+
   const { stage, stageConfigured, stageLoading, stageSaving, stageError, chooseStage } = useSchoolStage();
   const isSchoolOwner = Boolean(user && !user.memberContext && user.role !== "admin");
+
+  const fetchSnapshots = useCallback(async () => {
+    if (!isSchoolOwner) return;
+    try {
+      const res = await fetch(`${BASE}api/backup/snapshots`, { credentials: "include" });
+      if (res.ok) {
+        const d = await res.json();
+        setSnapshots(d.snapshots ?? []);
+      }
+    } catch { /* ignore */ }
+  }, [isSchoolOwner]);
+
+  useEffect(() => { void fetchSnapshots(); }, [fetchSnapshots]);
+
+  const downloadBackup = (url: string, fallbackName: string) => {
+    fetch(`${BASE}${url}`, { credentials: "include" })
+      .then(res => {
+        if (!res.ok) throw new Error("download failed");
+        return res.blob();
+      })
+      .then(blob => {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = fallbackName;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      })
+      .catch(() => toast({ title: "فشل تنزيل النسخة", variant: "destructive" }));
+  };
 
   const fetchSchool = useCallback(async () => {
     const res = await fetch(`${BASE}api/school`, { credentials: "include" });
@@ -267,6 +298,47 @@ export default function Settings() {
             </CardContent>
           </Card>
         </div>
+      )}
+
+      {/* Backup card — school owners only */}
+      {isSchoolOwner && (
+        <motion.div initial={{ opacity: 0, y: 20, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ delay: 0.08 }}>
+          <Card className="shadow-sm">
+            <CardHeader className="pb-4">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <DatabaseBackup className="w-5 h-5 text-emerald-600" /> النسخ الاحتياطي
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <p className="text-xs text-muted-foreground">
+                نسخة احتياطية تلقائية تُنشأ أسبوعياً (تحتفظ بآخر 4 لقطات) تشمل التلاميذ والدرجات والغيابات وبيانات المؤسسة.
+              </p>
+              <Button
+                variant="outline"
+                className="gap-2 w-full"
+                onClick={() => downloadBackup("api/backup/export", `backup-${new Date().toISOString().slice(0, 10)}.json`)}
+              >
+                <Download className="w-4 h-4" /> تحميل نسخة احتياطية كاملة الآن (JSON)
+              </Button>
+              {snapshots.length > 0 && (
+                <div className="border-t pt-3 space-y-1.5">
+                  <p className="text-xs font-bold text-muted-foreground">اللقطات التلقائية</p>
+                  {snapshots.map(s => (
+                    <div key={s.id} className="flex items-center justify-between text-xs rounded-lg px-2 py-1.5 hover:bg-muted/50">
+                      <span>{new Date(s.createdAt).toLocaleDateString("ar-DZ")} · {new Date(s.createdAt).toLocaleTimeString("ar-DZ", { hour: "2-digit", minute: "2-digit" })}</span>
+                      <button
+                        className="text-blue-600 hover:underline font-semibold"
+                        onClick={() => downloadBackup(`api/backup/snapshots/${s.id}`, `auto-backup-${s.createdAt.slice(0, 10)}.json`)}
+                      >
+                        تنزيل
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </motion.div>
       )}
 
       {/* School info card */}

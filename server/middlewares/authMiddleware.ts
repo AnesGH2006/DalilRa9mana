@@ -6,6 +6,7 @@ import type { AuthUser, MemberContext, SchoolSubscriptionPlan } from "../../shar
 import { DEFAULT_STAFF_PERMISSIONS, normalizeStaffPermissions } from "../../shared/member-permissions.js";
 import { SCHOOL_STAGE } from "../config/school-stage.js";
 import { maybeSendOwnerDigest } from "../services/ownerDigest.js";
+import { maybeCreateWeeklyBackup } from "../routes/backup.js";
 import { isSchoolStage, type SchoolStage } from "../../shared/school-stage.js";
 
 declare global {
@@ -80,6 +81,7 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
       .catch(() => { /* best-effort analytics write */ });
     void maybeNotifySubscriptionExpiring(currentUser);
     void maybeSendOwnerDigest(session.user.id);
+    void maybeCreateWeeklyBackup(session.user.id);
   }
 
   // Enrich with member context if this user is a teacher/parent sub-account
