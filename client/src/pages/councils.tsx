@@ -9,7 +9,7 @@ const BASE = import.meta.env.BASE_URL;
 const LEVELS = SCHOOL_LEVELS;
 
 interface ResultRow {
-  student: { id: string; firstName: string; lastName: string; niveau: string; classe: string; };
+  student: { id: string; nomPrenom: string; niveau: string; classe: string; };
   annualAvg: number | null;
   t1Avg: number | null;
   t2Avg: number | null;
@@ -95,8 +95,8 @@ function ClassCouncilCard({ classKey, rows, trimestre, index }: {
         {[
           { icon: Users, label: "التلاميذ", value: rows.length, color: "text-blue-600" },
           { icon: Award, label: "نسبة النجاح", value: `${passRate}%`, color: passRate >= 50 ? "text-emerald-600" : "text-red-500" },
-          { icon: TrendingUp, label: "الأفضل", value: top ? top.student.firstName.split(" ")[0] : "—", color: "text-amber-600", sub: top?.annualAvg?.toFixed(2) },
-          { icon: TrendingDown, label: "الأدنى", value: bottom && bottom !== top ? bottom.student.firstName.split(" ")[0] : "—", color: "text-rose-600", sub: bottom !== top ? bottom?.annualAvg?.toFixed(2) : undefined },
+          { icon: TrendingUp, label: "الأفضل", value: top ? top.student.nomPrenom.split(" ")[0] : "—", color: "text-amber-600", sub: top?.annualAvg?.toFixed(2) },
+          { icon: TrendingDown, label: "الأدنى", value: bottom && bottom !== top ? bottom.student.nomPrenom.split(" ")[0] : "—", color: "text-rose-600", sub: bottom !== top ? bottom?.annualAvg?.toFixed(2) : undefined },
         ].map((s, i) => (
           <motion.div key={i} className="p-2.5 text-center"
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: index * 0.08 + 0.4 + i * 0.05 }}>
@@ -144,7 +144,7 @@ function ClassCouncilCard({ classKey, rows, trimestre, index }: {
           .map((r, i) => (
             <div key={r.student.id} className="flex items-center gap-2 text-xs py-0.5 rounded px-1 hover:bg-muted/40">
               <span className={`w-5 text-center tabular-nums font-bold text-[10px] ${i < 3 ? "text-amber-600" : "text-muted-foreground"}`}>{i + 1}</span>
-              <span className="flex-1 truncate">{r.student.firstName} {r.student.lastName}</span>
+              <span className="flex-1 truncate">{r.student.nomPrenom}</span>
               <span className="text-[10px] text-muted-foreground tabular-nums hidden sm:inline">
                 {r.t1Avg?.toFixed(1) ?? "—"}/{r.t2Avg?.toFixed(1) ?? "—"}/{r.t3Avg?.toFixed(1) ?? "—"}
               </span>
