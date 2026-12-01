@@ -1055,10 +1055,10 @@ function pptxFooter(slide: any, schoolName: string, label: string) {
   });
 }
 
-function pptxTitle(slide: any, title: string, subtitle?: string) {
-  slide.addShape("roundRect" as any, { x: 0.5, y: 0.35, w: 9, h: 0.85, fill: { color: PPTX.EMERALD }, line: { type: "none" }, rectRadius: 0.12 });
+function pptxTitle(slide: any, title: string, subtitle: string | undefined, color: string = PPTX.EMERALD) {
+  slide.addShape("roundRect" as any, { x: 0.5, y: 0.35, w: 9, h: 0.85, fill: { color }, line: { type: "none" }, rectRadius: 0.12 });
   slide.addText(title, { x: 0.7, y: 0.42, w: 8.6, h: 0.45, fontSize: 22, bold: true, color: PPTX.WHITE, fontFace: "Arial" });
-  if (subtitle) slide.addText(subtitle, { x: 0.7, y: 0.78, w: 8.6, h: 0.3, fontSize: 11, color: "D1FAE5", fontFace: "Arial" });
+  if (subtitle) slide.addText(subtitle, { x: 0.7, y: 0.78, w: 8.6, h: 0.3, fontSize: 11, color: "E0E7FF", fontFace: "Arial" });
 }
 
 function pptxKpi(slide: any, x: number, y: number, w: number, h: number, value: string, label: string, color: string) {
@@ -1118,19 +1118,21 @@ router.get("/stats/pptx", async (req, res): Promise<void> => {
       }
     }
     const stuAvg = new Map<string, number>();
+    const stuTrims = new Map<string, { t1: number | null; t2: number | null; t3: number | null }>();
     for (const s of all) {
       const scores = gradeMap[s.id] ?? {};
       const stored = storedAvgMap[s.id] ?? {};
       const subs = getSubjectsForLevel(s.niveau as Niveau, (s.filiere ?? undefined) as LyceeFiliere | undefined);
-      const trimAvg = (t: string) => stored[t] ?? calcWeightedAvg(scores[t] ?? {}, subs);
-      let v: number | null;
-      if (period === "annual") {
-        const avgs = (["1", "2", "3"] as const).map(trimAvg).filter((x): x is number => typeof x === "number" && Number.isFinite(x));
-        v = avgs.length ? avgOf(avgs) : null;
-      } else {
-        const t = trimAvg(period);
-        v = typeof t === "number" && Number.isFinite(t) ? t : null;
-      }
+      const trimAvg = (t: string) => {
+        const v = stored[t] ?? calcWeightedAvg(scores[t] ?? {}, subs);
+        return typeof v === "number" && Number.isFinite(v) ? v : null;
+      };
+      const t1 = trimAvg("1"), t2 = trimAvg("2"), t3 = trimAvg("3");
+      stuTrims.set(s.id, { t1, t2, t3 });
+      const avgs = [t1, t2, t3].filter((x): x is number => x !== null);
+      const v = period === "annual"
+        ? (avgs.length ? avgOf(avgs) : null)
+        : ([t1, t2, t3][Number(period) - 1] ?? null);
       if (v !== null) stuAvg.set(s.id, v);
     }
 
@@ -1159,7 +1161,7 @@ router.get("/stats/pptx", async (req, res): Promise<void> => {
 
     // ── Slide 2: نظرة عامة — KPI cards + توزيع النتائج chart ──
     const s2 = pptx.addSlide();
-    pptxTitle(s2, "نظرة عامة على النتائج", `${schoolName} · ${annee ?? ""} · ${periodLabel}`);
+    pptxTitle(s2, "نظرة عامة على النتائج", `${schoolName} · ${annee ?? ""} · ${periodLabel}`, PPTX.VIOLET);
     const kpis: [string, string, string][] = [
       [String(global.total), "إجمالي التلاميذ", PPTX.EMERALD_D],
       [String(global.passed), "الناجحون", PPTX.EMERALD],
@@ -1189,7 +1191,7 @@ router.get("/stats/pptx", async (req, res): Promise<void> => {
     const levelStats = levelOrder.map(n => ({ n, s: statsOf(all.filter(x => x.niveau === n)) })).filter(x => x.s.total > 0);
     if (levelStats.length) {
       const s3 = pptx.addSlide();
-      pptxTitle(s3, "النتائج حسب المستوى", periodLabel);
+      pptxTitle(s3, "النتائج حسب المستوى", periodLabel, PPTX.EMERALD);
       s3.addChart(pptx.ChartType.bar, [{
         name: "نسبة النجاح %",
         labels: levelStats.map(x => x.n),
@@ -1235,7 +1237,7 @@ router.get("/stats/pptx", async (req, res): Promise<void> => {
     for (let i = 0; i < Math.max(1, Math.ceil(classRows.length / CHUNK)); i++) {
       const chunk = classRows.slice(i * CHUNK, (i + 1) * CHUNK);
       const sc = pptx.addSlide();
-      pptxTitle(sc, i === 0 ? "ملخص الأقسام" : `ملخص الأقسام (${i + 1})`, `${classRows.length} قسماً · ${periodLabel}`);
+      pptxTitle(sc, i === 0 ? "ملخص الأقسام" : `ملخص الأقسام (${i + 1})`, `${classRows.length} قسماً · ${periodLabel}`, PPTX.INDIGO);
       sc.addTable(
         [["القسم", "الإجمالي", "ذكور", "إناث", "مُقيَّمون", "ناجح", "راسب", "النسبة", "المعدل"],
          ...chunk.map(r => [r.name, String(r.headcount), String(r.boys), String(r.girls), String(r.total),
@@ -1253,7 +1255,7 @@ router.get("/stats/pptx", async (req, res): Promise<void> => {
       .sort((a, b) => b.v - a.v).slice(0, 10);
     if (honors.length) {
       const sh = pptx.addSlide();
-      pptxTitle(sh, "قائمة المتفوقين", `أعلى 10 معدلات · ${periodLabel}`);
+      pptxTitle(sh, "قائمة المتفوقين", `أعلى 10 معدلات · ${periodLabel}`, PPTX.AMBER);
       sh.addTable(
         [["#", "التلميذ", "المستوى", "القسم", "المعدل"],
          ...honors.map((x, i) => [String(i + 1), x.s.nomPrenom, x.s.niveau, x.s.classe, x.v.toFixed(2)])],
@@ -1263,6 +1265,39 @@ router.get("/stats/pptx", async (req, res): Promise<void> => {
           align: "center", valign: "middle", rowH: 0.45 },
       );
       pptxFooter(sh, schoolName, periodLabel);
+    }
+
+    // ── Slides: قوائم الأقسام — ranked student lists per class (like the page) ──
+    for (const key of classKeys) {
+      const members = (classMap.get(key) ?? [])
+        .map(s => ({ s, v: stuAvg.get(s.id), trims: stuTrims.get(s.id) }))
+        .filter((x): x is { s: (typeof all)[number]; v: number; trims: { t1: number | null; t2: number | null; t3: number | null } } => x.v !== undefined)
+        .sort((a, b) => b.v - a.v);
+      if (!members.length) continue;
+      const [n, c] = [key.slice(0, key.indexOf("-")), key.slice(key.indexOf("-") + 1)];
+      const st = statsOf(classMap.get(key)!);
+      const LIST_CHUNK = 17;
+      for (let i = 0; i < Math.ceil(members.length / LIST_CHUNK); i++) {
+        const chunk = members.slice(i * LIST_CHUNK, (i + 1) * LIST_CHUNK);
+        const sl = pptx.addSlide();
+        pptxTitle(sl,
+          `قسم ${c}${n ? ` — ${n}` : ""}${i > 0 ? ` (${i + 1})` : ""}`,
+          `${members.length} تلميذاً · ناجح ${st.passed} · راسب ${st.failed} · النسبة ${st.rate.toFixed(0)}% · المعدل ${st.avg?.toFixed(2) ?? "—"} · ${periodLabel}`,
+          PPTX.VIOLET);
+        const fmt = (v: number | null | undefined) => v != null ? v.toFixed(2) : "—";
+        sl.addTable(
+          [["#", "التلميذ", "ف1", "ف2", "ف3", periodLabel],
+           ...chunk.map((x, j) => {
+             const rank = i * LIST_CHUNK + j + 1;
+             return [String(rank), x.s.nomPrenom, fmt(x.trims.t1), fmt(x.trims.t2), fmt(x.trims.t3), x.v.toFixed(2)];
+           })],
+          { x: 0.5, y: 1.5, w: 9, fontSize: 11, color: PPTX.SLATE, fontFace: "Arial",
+            border: { type: "solid", pt: 0.5, color: PPTX.BORDER }, fill: { color: PPTX.LIGHT },
+            headerFill: { color: PPTX.EMERALD_D }, headerColor: PPTX.WHITE,
+            align: "center", valign: "middle", rowH: 0.32 },
+        );
+        pptxFooter(sl, schoolName, periodLabel);
+      }
     }
 
     // ── Slide: subject averages (emerald bars) ──
@@ -1275,7 +1310,7 @@ router.get("/stats/pptx", async (req, res): Promise<void> => {
     const subjRows = [...subjMap.entries()].map(([name, scores]) => ({ name, avg: avgOf(scores) ?? 0 })).filter(r => r.avg > 0);
     if (subjRows.length) {
       const s4 = pptx.addSlide();
-      pptxTitle(s4, "متوسط الدرجات حسب المادة", periodLabel);
+      pptxTitle(s4, "متوسط الدرجات حسب المادة", periodLabel, PPTX.TEAL);
       s4.addChart(pptx.ChartType.bar, [{
         name: "المتوسط", labels: subjRows.map(r => r.name), values: subjRows.map(r => r.avg),
       }], { x: 0.5, y: 1.5, w: 9, h: 5, barDir: "bar", showValue: true, dataLabelPosition: "outEnd",
@@ -1295,7 +1330,7 @@ router.get("/stats/pptx", async (req, res): Promise<void> => {
       .map(([id, h]) => [stuById.get(id)?.nomPrenom ?? "—", `${stuById.get(id)?.niveau ?? ""} ${stuById.get(id)?.classe ?? ""}`, String(h)]);
     if (topAbsent.length) {
       const s5 = pptx.addSlide();
-      pptxTitle(s5, "أكثر التلاميذ غياباً", "ساعات الغياب · أعلى 10");
+      pptxTitle(s5, "أكثر التلاميذ غياباً", "ساعات الغياب · أعلى 10", PPTX.RED);
       s5.addTable(
         [["التلميذ", "القسم", "ساعات الغياب"], ...topAbsent],
         { x: 0.5, y: 1.6, w: 9, fontSize: 13, color: PPTX.SLATE, fontFace: "Arial",
