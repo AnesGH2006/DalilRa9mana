@@ -4,7 +4,7 @@ import { logAudit } from "../lib/audit.js";
 import { eq, and, ilike, inArray } from "drizzle-orm";
 import multer from "multer";
 import * as XLSX from "xlsx";
-import { db, studentsTable, gradesTable, absencesTable, usersTable } from "../../shared/db.js";
+import { db, studentsTable, gradesTable, absencesTable, usersTable, schoolInfoTable } from "../../shared/db.js";
 import {
   ListStudentsResponse, ImportStudentsResponse, DashboardStatsResponse,
   NiveauEnum, SexeEnum, StatutEnum,
@@ -1039,14 +1039,46 @@ router.post("/students/auto-detect-repeaters", async (req, res): Promise<void> =
   }
 });
 
-// ─── GET /stats/pptx — PowerPoint export of institution statistics ────────────
+// ─── GET /stats/pptx — PowerPoint export mirroring the councils page design ────
+// Palette matches councils.tsx: emerald success / red failure / violet accents.
+const PPTX = {
+  EMERALD_D: "047857", EMERALD: "059669", EMERALD_L: "10B981",
+  RED: "EF4444", ROSE: "F43F5E", VIOLET: "7C3AED", INDIGO: "4F46E5",
+  AMBER: "F59E0B", TEAL: "0D9488", SLATE: "334155", MUTED: "64748B",
+  LIGHT: "F8FAFC", BORDER: "E2E8F0", WHITE: "FFFFFF",
+};
+
+function pptxFooter(slide: any, schoolName: string, label: string) {
+  slide.addText(`${schoolName} · ${label}`, {
+    x: 0.5, y: 7.05, w: 9, h: 0.3, align: "center", fontSize: 9,
+    color: PPTX.MUTED, fontFace: "Arial",
+  });
+}
+
+function pptxTitle(slide: any, title: string, subtitle?: string) {
+  slide.addShape("roundRect" as any, { x: 0.5, y: 0.35, w: 9, h: 0.85, fill: { color: PPTX.EMERALD }, line: { type: "none" }, rectRadius: 0.12 });
+  slide.addText(title, { x: 0.7, y: 0.42, w: 8.6, h: 0.45, fontSize: 22, bold: true, color: PPTX.WHITE, fontFace: "Arial" });
+  if (subtitle) slide.addText(subtitle, { x: 0.7, y: 0.78, w: 8.6, h: 0.3, fontSize: 11, color: "D1FAE5", fontFace: "Arial" });
+}
+
+function pptxKpi(slide: any, x: number, y: number, w: number, h: number, value: string, label: string, color: string) {
+  slide.addShape("roundRect" as any, { x, y, w, h, fill: { color }, line: { type: "none" }, rectRadius: 0.15 });
+  slide.addText(value, { x, y: y + 0.25, w, h: 0.7, align: "center", fontSize: 30, bold: true, color: PPTX.WHITE, fontFace: "Arial" });
+  slide.addText(label, { x, y: y + h - 0.5, w, h: 0.35, align: "center", fontSize: 12, color: "FFFFFF", fontFace: "Arial" });
+}
+
 router.get("/stats/pptx", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   try {
     const userId = req.user!.id;
-    const { annee } = req.query as Record<string, string>;
+    const { annee, trimestre, niveau, classe } = req.query as Record<string, string>;
+    const period = trimestre && ["1", "2", "3"].includes(trimestre) ? trimestre : "annual";
+    const periodLabel = period === "annual" ? "المعدل السنوي" : `الفصل ${period}`;
+
     const conds = [eq(studentsTable.userId, userId), inArray(studentsTable.niveau, getSchoolLevelsForRequest(req))];
     if (annee) conds.push(eq(studentsTable.annee, annee));
+    if (niveau) conds.push(eq(studentsTable.niveau, niveau));
+    if (classe) conds.push(eq(studentsTable.classe, classe));
     const all = await db.select().from(studentsTable).where(and(...conds));
     if (all.length === 0) { res.status(404).json({ error: "No students" }); return; }
     const studentIds = all.map(s => s.id);
@@ -1060,17 +1092,17 @@ router.get("/stats/pptx", async (req, res): Promise<void> => {
     ));
     const [school] = await db.select({ nom: schoolInfoTable.nom }).from(schoolInfoTable)
       .where(eq(schoolInfoTable.userId, userId)).limit(1);
+    const schoolName = school?.nom ?? "المؤسسة";
 
     const PptxGenJS = (await import("pptxgenjs")).default;
     const pptx = new PptxGenJS();
     pptx.author = "Dalil Ra9mana";
-    pptx.title = `إحصائيات المؤسسة — ${annee ?? ""}`;
+    pptx.title = `مجالس الأقسام — ${schoolName} — ${annee ?? ""}`;
 
-    const NAVY = "1E3A8A", VIOLET = "7C3AED", SLATE = "334155", LIGHT = "F1F5F9";
     const avgOf = (scores: number[]) => scores.length
       ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 100) / 100 : null;
 
-    // Per-student annual average (same logic as /stats)
+    // Per-student period average (matches councils page computeStats)
     const gradeMap: Record<string, Record<string, Record<string, number>>> = {};
     const storedAvgMap: Record<string, Record<string, number>> = {};
     for (const g of gradeRows) {
@@ -1090,102 +1122,150 @@ router.get("/stats/pptx", async (req, res): Promise<void> => {
       const scores = gradeMap[s.id] ?? {};
       const stored = storedAvgMap[s.id] ?? {};
       const subs = getSubjectsForLevel(s.niveau as Niveau, (s.filiere ?? undefined) as LyceeFiliere | undefined);
-      const avgs = (["1", "2", "3"] as const)
-        .map(t => stored[t] ?? calcWeightedAvg(scores[t] ?? {}, subs))
-        .filter((v): v is number => typeof v === "number" && Number.isFinite(v));
-      if (avgs.length) stuAvg.set(s.id, Math.round((avgs.reduce((a, b) => a + b, 0) / avgs.length) * 100) / 100);
+      const trimAvg = (t: string) => stored[t] ?? calcWeightedAvg(scores[t] ?? {}, subs);
+      let v: number | null;
+      if (period === "annual") {
+        const avgs = (["1", "2", "3"] as const).map(trimAvg).filter((x): x is number => typeof x === "number" && Number.isFinite(x));
+        v = avgs.length ? avgOf(avgs) : null;
+      } else {
+        const t = trimAvg(period);
+        v = typeof t === "number" && Number.isFinite(t) ? t : null;
+      }
+      if (v !== null) stuAvg.set(s.id, v);
     }
-    const groupAvg = (group: typeof all) => {
-      const vals = group.map(s => stuAvg.get(s.id)).filter((v): v is number => v !== undefined);
-      return vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100 : null;
+
+    interface PStats { total: number; passed: number; failed: number; rate: number; avg: number | null; avgMap: Map<string, number> }
+    const statsOf = (group: typeof all): PStats => {
+      const vals = group.map(s => ({ s, v: stuAvg.get(s.id) })).filter((x): x is { s: (typeof all)[number]; v: number } => x.v !== undefined);
+      const passed = vals.filter(x => x.v >= 10).length;
+      const total = vals.length;
+      return {
+        total, passed, failed: total - passed,
+        rate: total ? (passed / total) * 100 : 0,
+        avg: total ? avgOf(vals.map(x => x.v)) : null,
+        avgMap: new Map(vals.map(x => [x.s.id, x.v] as const)),
+      };
     };
+    const global = statsOf(all);
 
-    // ── Slide 1: title + KPIs ──
+    // ── Slide 1: cover (dark emerald, like the KPI gradient cards) ──
     const s1 = pptx.addSlide();
-    s1.background = { color: NAVY };
-    s1.addText(school?.nom ?? "المؤسسة", { x: 0.6, y: 0.7, w: 8.5, fontSize: 30, bold: true, color: "FFFFFF", fontFace: "Arial" });
-    s1.addText("التقرير الإحصائي الشامل", { x: 0.6, y: 1.35, w: 8.5, fontSize: 18, color: "C7D2FE", fontFace: "Arial" });
-    s1.addText(`${annee ?? ""} · ${new Date().toLocaleDateString("ar-DZ")}`, { x: 0.6, y: 1.75, w: 8.5, fontSize: 13, color: "93C5FD", fontFace: "Arial" });
-    const boys = all.filter(s => s.sexe === "M").length;
-    const girls = all.filter(s => s.sexe === "F").length;
-    const admis = all.filter(s => s.resultat === "admis").length;
-    const nonAdmis = all.filter(s => s.resultat === "non_admis").length;
-    const mustarrak = all.filter(s => s.resultat === "mustarrak").length;
-    const passed = admis + mustarrak;
-    const decided = admis + nonAdmis;
-    const successRate = decided ? Math.round((passed / decided) * 100) : null;
-    const kpis: [string, string][] = [
-      ["إجمالي التلاميذ", String(all.length)],
-      ["الذكور / الإناث", `${boys} / ${girls}`],
-      ["الناجحون / الراسبون", `${admis} / ${nonAdmis}`],
-      ["المستدركون", String(mustarrak)],
-      ["نسبة النجاح", successRate !== null ? `${successRate}%` : "—"],
-      ["المعدل العام", groupAvg(all)?.toString() ?? "—"],
-    ];
-    kpis.forEach(([label, value], i) => {
-      const col = i % 3, row = Math.floor(i / 3);
-      s1.addShape(pptx.ShapeType.roundRect, { x: 0.6 + col * 3.05, y: 2.5 + row * 1.5, w: 2.8, h: 1.2, fill: { color: "312E81" }, line: { color: "4338CA", width: 1 } });
-      s1.addText(value, { x: 0.6 + col * 3.05, y: 2.65 + row * 1.5, w: 2.8, h: 0.6, align: "center", fontSize: 26, bold: true, color: "FFFFFF", fontFace: "Arial" });
-      s1.addText(label, { x: 0.6 + col * 3.05, y: 3.25 + row * 1.5, w: 2.8, h: 0.35, align: "center", fontSize: 12, color: "C7D2FE", fontFace: "Arial" });
-    });
+    s1.background = { color: "064E3B" };
+    s1.addShape("roundRect" as any, { x: 2.2, y: 1.5, w: 5.6, h: 4.6, fill: { color: "065F46", transparency: 30 }, line: { color: PPTX.EMERALD_L, width: 1.5 }, rectRadius: 0.2 });
+    s1.addText("مجالس الأقسام", { x: 0.6, y: 2.0, w: 8.8, h: 0.9, align: "center", fontSize: 40, bold: true, color: PPTX.WHITE, fontFace: "Arial" });
+    s1.addText(schoolName, { x: 0.6, y: 2.9, w: 8.8, h: 0.6, align: "center", fontSize: 22, color: "A7F3D0", fontFace: "Arial" });
+    s1.addText(`${annee ?? ""} · ${periodLabel}${niveau ? ` · ${niveau}` : ""}${classe ? ` · ${classe}` : ""}`, { x: 0.6, y: 3.6, w: 8.8, h: 0.5, align: "center", fontSize: 15, color: "6EE7B7", fontFace: "Arial" });
+    s1.addText(`صادر يوم ${new Date().toLocaleDateString("ar-DZ")} · دليل الرقمنة`, { x: 0.6, y: 6.4, w: 8.8, h: 0.4, align: "center", fontSize: 11, color: "34D399", fontFace: "Arial" });
 
-    // ── Slide 2: per-level table ──
-    const levels = getSchoolLevelsForRequest(req);
-    const levelRows = levels.map(niveau => {
-      const g = all.filter(s => s.niveau === niveau);
-      if (!g.length) return null;
-      const decidedG = g.filter(s => s.resultat === "admis" || s.resultat === "non_admis");
-      const rate = decidedG.length ? Math.round(((decidedG.filter(s => s.resultat === "admis").length + decidedG.filter(s => s.resultat === "mustarrak").length) / decidedG.length) * 100) : null;
-      return [
-        niveau,
-        String(g.length),
-        String(g.filter(s => s.sexe === "M").length),
-        String(g.filter(s => s.sexe === "F").length),
-        String(g.filter(s => s.resultat === "admis").length),
-        String(g.filter(s => s.resultat === "non_admis").length),
-        String(g.filter(s => s.resultat === "mustarrak").length),
-        rate !== null ? `${rate}%` : "—",
-        groupAvg(g)?.toString() ?? "—",
-      ];
-    }).filter(Boolean) as string[][];
-    if (levelRows.length) {
-      const s2 = pptx.addSlide();
-      s2.addText("الإحصائيات حسب المستوى", { x: 0.5, y: 0.4, w: 9, fontSize: 22, bold: true, color: NAVY, fontFace: "Arial" });
-      s2.addTable(
-        [["المستوى", "الإجمالي", "ذكور", "إناث", "ناجح", "راسب", "مستدرك", "نسبة النجاح", "المعدل"], ...levelRows],
-        { x: 0.5, y: 1.1, w: 9, fontSize: 12, color: SLATE, fontFace: "Arial",
-          border: { type: "solid", pt: 0.5, color: "CBD5E1" },
-          fill: { color: LIGHT },
-          headerFill: { color: NAVY }, headerColor: "FFFFFF",
+    // ── Slide 2: نظرة عامة — KPI cards + توزيع النتائج chart ──
+    const s2 = pptx.addSlide();
+    pptxTitle(s2, "نظرة عامة على النتائج", `${schoolName} · ${annee ?? ""} · ${periodLabel}`);
+    const kpis: [string, string, string][] = [
+      [String(global.total), "إجمالي التلاميذ", PPTX.EMERALD_D],
+      [String(global.passed), "الناجحون", PPTX.EMERALD],
+      [String(global.failed), "الراسبون", PPTX.RED],
+      [`${global.rate.toFixed(1)}%`, "نسبة النجاح", PPTX.TEAL],
+      [global.avg !== null ? global.avg.toFixed(2) : "—", "المعدل العام", PPTX.VIOLET],
+    ];
+    kpis.forEach(([value, label, color], i) => {
+      pptxKpi(s2, 0.5 + i * 1.85, 1.45, 1.7, 1.5, value, label, color);
+    });
+    // توزيع النتائج — 3 bars like ResultsChart (emerald total/passed, red failed)
+    s2.addChart(pptx.ChartType.bar, [{
+      name: "النتائج",
+      labels: ["إجمالي التلاميذ", "الناجحون", "الراسبون"],
+      values: [100, global.rate, global.total ? (global.failed / global.total) * 100 : 0],
+    }], {
+      x: 0.5, y: 3.3, w: 9, h: 3.3, barDir: "col", showValue: true, dataLabelPosition: "outEnd",
+      dataLabelColor: PPTX.SLATE, dataLabelFontSize: 12,
+      chartColors: [PPTX.EMERALD_D], catAxisLabelColor: PPTX.SLATE, valAxisLabelColor: PPTX.MUTED,
+      valAxisMaxVal: 100, valAxisMinVal: 0, valGridLine: { style: "dash" },
+      catAxisLabelFontSize: 12, valAxisLabelFontSize: 10,
+    });
+    pptxFooter(s2, schoolName, periodLabel);
+
+    // ── Slide 3: حسب المستوى — success-rate bars + table ──
+    const levelOrder = getSchoolLevelsForRequest(req);
+    const levelStats = levelOrder.map(n => ({ n, s: statsOf(all.filter(x => x.niveau === n)) })).filter(x => x.s.total > 0);
+    if (levelStats.length) {
+      const s3 = pptx.addSlide();
+      pptxTitle(s3, "النتائج حسب المستوى", periodLabel);
+      s3.addChart(pptx.ChartType.bar, [{
+        name: "نسبة النجاح %",
+        labels: levelStats.map(x => x.n),
+        values: levelStats.map(x => Math.round(x.s.rate * 10) / 10),
+      }], {
+        x: 0.5, y: 1.5, w: 9, h: 2.8, barDir: "bar", showValue: true, dataLabelPosition: "outEnd",
+        dataLabelColor: PPTX.SLATE, dataLabelFontSize: 11,
+        chartColors: [PPTX.EMERALD], catAxisLabelColor: PPTX.SLATE, valAxisLabelColor: PPTX.MUTED,
+        valAxisMaxVal: 100, valGridLine: { style: "dash" }, catAxisLabelFontSize: 12, valAxisLabelFontSize: 10,
+      });
+      s3.addTable(
+        [["المستوى", "المُقيَّمون", "ناجح", "راسب", "نسبة النجاح", "المعدل"],
+         ...levelStats.map(x => [x.n, String(x.s.total), String(x.s.passed), String(x.s.failed), `${x.s.rate.toFixed(1)}%`, x.s.avg?.toFixed(2) ?? "—"])],
+        { x: 0.5, y: 4.5, w: 9, fontSize: 12, color: PPTX.SLATE, fontFace: "Arial",
+          border: { type: "solid", pt: 0.5, color: PPTX.BORDER }, fill: { color: PPTX.LIGHT },
+          headerFill: { color: PPTX.EMERALD }, headerColor: PPTX.WHITE,
           align: "center", valign: "middle", rowH: 0.4 },
       );
+      pptxFooter(s3, schoolName, periodLabel);
     }
 
-    // ── Slide 3: per-class table ──
-    const classGroups = new Map<string, typeof all>();
+    // ── Slide 4+: الأقسام — ranked class table(s) ──
+    const classMap = new Map<string, typeof all>();
     for (const s of all) {
-      const key = `${s.niveau} ${s.classe}`;
-      classGroups.set(key, [...(classGroups.get(key) ?? []), s]);
+      const key = `${s.niveau}-${s.classe}`;
+      classMap.set(key, [...(classMap.get(key) ?? []), s]);
     }
-    const classRows = [...classGroups.entries()].map(([name, g]) => {
-      const decidedG = g.filter(s => s.resultat === "admis" || s.resultat === "non_admis");
-      const passedG = decidedG.filter(s => s.resultat === "admis" || s.resultat === "mustarrak").length;
-      const rate = decidedG.length ? Math.round((passedG / decidedG.length) * 100) : null;
-      return [name, String(g.length), String(g.filter(s => s.sexe === "M").length), String(g.filter(s => s.sexe === "F").length),
-        String(passedG), rate !== null ? `${rate}%` : "—", groupAvg(g)?.toString() ?? "—"];
-    }).sort((a, b) => a[0].localeCompare(b[0], "ar"));
-    const s3 = pptx.addSlide();
-    s3.addText("الإحصائيات حسب القسم", { x: 0.5, y: 0.4, w: 9, fontSize: 22, bold: true, color: NAVY, fontFace: "Arial" });
-    s3.addTable(
-      [["القسم", "الإجمالي", "ذكور", "إناث", "الناجحون+مستدرك", "نسبة النجاح", "المعدل"], ...classRows],
-      { x: 0.5, y: 1.05, w: 9, fontSize: 11, color: SLATE, fontFace: "Arial",
-        border: { type: "solid", pt: 0.5, color: "CBD5E1" },
-        fill: { color: LIGHT },
-        headerFill: { color: VIOLET }, headerColor: "FFFFFF",
-        align: "center", valign: "middle", rowH: 0.35 },
-    );
+    const lvlIdx = new Map(levelOrder.map((l, i) => [l, i]));
+    const classKeys = [...classMap.keys()].sort((a, b) => {
+      const ia = a.indexOf("-"), ib = b.indexOf("-");
+      const la = a.slice(0, ia), ca = a.slice(ia + 1), lb = b.slice(0, ib), cb = b.slice(ib + 1);
+      const dl = (lvlIdx.get(la) ?? 99) - (lvlIdx.get(lb) ?? 99);
+      return dl !== 0 ? dl : ca.localeCompare(cb, "ar", { numeric: true });
+    });
+    const classRows = classKeys.map(key => {
+      const g = classMap.get(key)!;
+      const [n, c] = [key.slice(0, key.indexOf("-")), key.slice(key.indexOf("-") + 1)];
+      const st = statsOf(g);
+      return { name: `${n} · ${c}`, headcount: g.length, boys: g.filter(x => x.sexe === "M").length,
+        girls: g.filter(x => x.sexe === "F").length, ...st };
+    });
+    const CHUNK = 14;
+    for (let i = 0; i < Math.max(1, Math.ceil(classRows.length / CHUNK)); i++) {
+      const chunk = classRows.slice(i * CHUNK, (i + 1) * CHUNK);
+      const sc = pptx.addSlide();
+      pptxTitle(sc, i === 0 ? "ملخص الأقسام" : `ملخص الأقسام (${i + 1})`, `${classRows.length} قسماً · ${periodLabel}`);
+      sc.addTable(
+        [["القسم", "الإجمالي", "ذكور", "إناث", "مُقيَّمون", "ناجح", "راسب", "النسبة", "المعدل"],
+         ...chunk.map(r => [r.name, String(r.headcount), String(r.boys), String(r.girls), String(r.total),
+           String(r.passed), String(r.failed), `${r.rate.toFixed(0)}%`, r.avg?.toFixed(2) ?? "—"])],
+        { x: 0.4, y: 1.45, w: 9.2, fontSize: 11, color: PPTX.SLATE, fontFace: "Arial",
+          border: { type: "solid", pt: 0.5, color: PPTX.BORDER }, fill: { color: PPTX.LIGHT },
+          headerFill: { color: PPTX.INDIGO }, headerColor: PPTX.WHITE,
+          align: "center", valign: "middle", rowH: 0.38 },
+      );
+      pptxFooter(sc, schoolName, periodLabel);
+    }
 
-    // ── Slide 4: subject averages chart + absences ──
+    // ── Slide: المتفوقون — top 10 like HonorsSection ──
+    const honors = all.map(s => ({ s, v: stuAvg.get(s.id) })).filter((x): x is { s: (typeof all)[number]; v: number } => x.v !== undefined)
+      .sort((a, b) => b.v - a.v).slice(0, 10);
+    if (honors.length) {
+      const sh = pptx.addSlide();
+      pptxTitle(sh, "قائمة المتفوقين", `أعلى 10 معدلات · ${periodLabel}`);
+      sh.addTable(
+        [["#", "التلميذ", "المستوى", "القسم", "المعدل"],
+         ...honors.map((x, i) => [String(i + 1), x.s.nomPrenom, x.s.niveau, x.s.classe, x.v.toFixed(2)])],
+        { x: 0.5, y: 1.5, w: 9, fontSize: 13, color: PPTX.SLATE, fontFace: "Arial",
+          border: { type: "solid", pt: 0.5, color: PPTX.BORDER }, fill: { color: PPTX.LIGHT },
+          headerFill: { color: PPTX.AMBER }, headerColor: PPTX.WHITE,
+          align: "center", valign: "middle", rowH: 0.45 },
+      );
+      pptxFooter(sh, schoolName, periodLabel);
+    }
+
+    // ── Slide: subject averages (emerald bars) ──
     const subjMap = new Map<string, number[]>();
     for (const g of gradeRows) {
       if (g.subject === "__avg__") continue;
@@ -1195,37 +1275,42 @@ router.get("/stats/pptx", async (req, res): Promise<void> => {
     const subjRows = [...subjMap.entries()].map(([name, scores]) => ({ name, avg: avgOf(scores) ?? 0 })).filter(r => r.avg > 0);
     if (subjRows.length) {
       const s4 = pptx.addSlide();
-      s4.addText("متوسط الدرجات حسب المادة", { x: 0.5, y: 0.4, w: 9, fontSize: 22, bold: true, color: NAVY, fontFace: "Arial" });
+      pptxTitle(s4, "متوسط الدرجات حسب المادة", periodLabel);
       s4.addChart(pptx.ChartType.bar, [{
         name: "المتوسط", labels: subjRows.map(r => r.name), values: subjRows.map(r => r.avg),
-      }], { x: 0.5, y: 1.0, w: 9, h: 4.5, barDir: "bar", showValue: true, dataLabelPosition: "outEnd",
-        chartColors: [VIOLET], catAxisLabelColor: SLATE, valAxisLabelColor: SLATE });
+      }], { x: 0.5, y: 1.5, w: 9, h: 5, barDir: "bar", showValue: true, dataLabelPosition: "outEnd",
+        dataLabelColor: PPTX.SLATE, dataLabelFontSize: 11,
+        chartColors: [PPTX.EMERALD], catAxisLabelColor: PPTX.SLATE, valAxisLabelColor: PPTX.MUTED,
+        catAxisLabelFontSize: 11, valAxisLabelFontSize: 10 });
+      pptxFooter(s4, schoolName, periodLabel);
     }
 
+    // ── Slide: top absentees ──
     const absByStudent = new Map<string, number>();
     for (const a of absenceRows) {
       absByStudent.set(a.studentId, (absByStudent.get(a.studentId) ?? 0) + a.unjustifiedHours + a.justifiedHours);
     }
     const stuById = new Map(all.map(s => [s.id, s] as const));
     const topAbsent = [...absByStudent.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10)
-      .map(([id, h]) => [stuById.get(id)?.nomPrenom ?? "—", `${stuById.get(id)?.classe ?? ""}`, String(h)]);
+      .map(([id, h]) => [stuById.get(id)?.nomPrenom ?? "—", `${stuById.get(id)?.niveau ?? ""} ${stuById.get(id)?.classe ?? ""}`, String(h)]);
     if (topAbsent.length) {
       const s5 = pptx.addSlide();
-      s5.addText("أكثر التلاميذ غياباً (ساعات)", { x: 0.5, y: 0.4, w: 9, fontSize: 22, bold: true, color: NAVY, fontFace: "Arial" });
+      pptxTitle(s5, "أكثر التلاميذ غياباً", "ساعات الغياب · أعلى 10");
       s5.addTable(
         [["التلميذ", "القسم", "ساعات الغياب"], ...topAbsent],
-        { x: 0.5, y: 1.1, w: 9, fontSize: 13, color: SLATE, fontFace: "Arial",
-          border: { type: "solid", pt: 0.5, color: "CBD5E1" },
-          fill: { color: LIGHT },
-          headerFill: { color: "DC2626" }, headerColor: "FFFFFF",
-          align: "center", valign: "middle", rowH: 0.4 },
+        { x: 0.5, y: 1.6, w: 9, fontSize: 13, color: PPTX.SLATE, fontFace: "Arial",
+          border: { type: "solid", pt: 0.5, color: PPTX.BORDER }, fill: { color: PPTX.LIGHT },
+          headerFill: { color: PPTX.RED }, headerColor: PPTX.WHITE,
+          align: "center", valign: "middle", rowH: 0.45 },
       );
+      pptxFooter(s5, schoolName, periodLabel);
     }
 
     const buf = await pptx.write({ outputType: "nodebuffer" }) as Buffer;
+    const slug = [annee, niveau, classe, period !== "annual" ? `t${period}` : null].filter(Boolean).join("-");
     res.set({
       "Content-Type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-      "Content-Disposition": `attachment; filename="stats-${annee ?? "all"}.pptx"`,
+      "Content-Disposition": `attachment; filename="${schoolName.replace(/[^\w\u0600-\u06FF-]+/g, "_")}-${slug || "stats"}.pptx"`,
       "Cache-Control": "no-store",
     });
     res.send(buf);
