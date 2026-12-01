@@ -32,7 +32,9 @@ function groupByClass(results: ResultRow[]) {
 function ClassCouncilCard({ classKey, rows, trimestre, index }: {
   classKey: string; rows: ResultRow[]; trimestre: string; index: number;
 }) {
-  const [niveau, classe] = classKey.split("-");
+  const dashIdx = classKey.indexOf("-");
+  const niveau = classKey.slice(0, dashIdx);
+  const classe = classKey.slice(dashIdx + 1);
   const withAvg = rows.filter(r => r.annualAvg !== null);
   const passed = rows.filter(r => r.passed).length;
   const sorted = [...withAvg].sort((a, b) => (b.annualAvg ?? 0) - (a.annualAvg ?? 0));
@@ -201,7 +203,18 @@ export default function CouncilsPage() {
   };
 
   const groups = groupByClass(results);
-  const classKeys = Object.keys(groups).sort();
+  const levelOrder = new Map(LEVELS.map((l, i) => [l, i]));
+  const classKeys = Object.keys(groups).sort((a, b) => {
+    const splitKey = (k: string) => {
+      const i = k.indexOf("-");
+      return [k.slice(0, i), k.slice(i + 1)];
+    };
+    const [na, ca] = splitKey(a);
+    const [nb, cb] = splitKey(b);
+    const levelDiff = (levelOrder.get(na) ?? 99) - (levelOrder.get(nb) ?? 99);
+    if (levelDiff !== 0) return levelDiff;
+    return ca.localeCompare(cb, "ar", { numeric: true });
+  });
 
   return (
     <motion.div
