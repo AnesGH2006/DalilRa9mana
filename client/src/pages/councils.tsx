@@ -1,11 +1,12 @@
 import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ClipboardList, Users, TrendingUp, Award } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { ClipboardList, Users, TrendingUp, Award, TrendingDown, Printer, BarChart3 } from "lucide-react";
+import { SCHOOL_LEVELS } from "@/lib/deployment";
 
 const BASE = import.meta.env.BASE_URL;
-const CURRENT_YEAR = "2024-2025";
-const LEVELS = ["1AM", "2AM", "3AM", "4AM"] as const;
+const LEVELS = SCHOOL_LEVELS;
 
 interface ResultRow {
   student: { id: string; firstName: string; lastName: string; niveau: string; classe: string; };
@@ -34,11 +35,27 @@ function ClassCouncilCard({ classKey, rows, trimestre, index }: {
   const [niveau, classe] = classKey.split("-");
   const withAvg = rows.filter(r => r.annualAvg !== null);
   const passed = rows.filter(r => r.passed).length;
-  const avg = withAvg.length
-    ? withAvg.reduce((s, r) => s + (r.annualAvg ?? 0), 0) / withAvg.length
+  const sorted = [...withAvg].sort((a, b) => (b.annualAvg ?? 0) - (a.annualAvg ?? 0));
+  const avg = sorted.length
+    ? sorted.reduce((s, r) => s + (r.annualAvg ?? 0), 0) / sorted.length
     : null;
-  const top = withAvg.sort((a, b) => (b.annualAvg ?? 0) - (a.annualAvg ?? 0))[0];
+  const top = sorted[0];
+  const bottom = sorted[sorted.length - 1];
+  const median = sorted.length
+    ? sorted[Math.floor(sorted.length / 2)]!.annualAvg
+    : null;
   const passRate = withAvg.length ? Math.round((passed / withAvg.length) * 100) : 0;
+  // Mention distribution buckets
+  const buckets = { excellent: 0, bien: 0, assez: 0, passable: 0, insuffisant: 0 };
+  for (const r of withAvg) {
+    const v = r.annualAvg ?? 0;
+    if (v >= 16) buckets.excellent++;
+    else if (v >= 14) buckets.bien++;
+    else if (v >= 12) buckets.assez++;
+    else if (v >= 10) buckets.passable++;
+    else buckets.insuffisant++;
+  }
+  const BUCKET_COLORS = ["#10b981", "#34d399", "#f59e0b", "#fb923c", "#ef4444"];
 
   const getTrimAvg = (r: ResultRow) => {
     if (trimestre === "1") return r.t1Avg;
@@ -74,32 +91,64 @@ function ClassCouncilCard({ classKey, rows, trimestre, index }: {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-3 divide-x rtl:divide-x-reverse divide-border p-0">
+      <div className="grid grid-cols-2 sm:grid-cols-4 divide-x rtl:divide-x-reverse divide-border">
         {[
-          { icon: Users, label: "عدد التلاميذ", value: rows.length, color: "text-blue-600" },
-          { icon: Award, label: "نسبة النجاح",  value: `${passRate}%`, color: passRate >= 50 ? "text-emerald-600" : "text-red-500" },
-          { icon: TrendingUp, label: "المتفوق", value: top ? `${top.student.firstName}` : "—", color: "text-amber-600" },
+          { icon: Users, label: "التلاميذ", value: rows.length, color: "text-blue-600" },
+          { icon: Award, label: "نسبة النجاح", value: `${passRate}%`, color: passRate >= 50 ? "text-emerald-600" : "text-red-500" },
+          { icon: TrendingUp, label: "الأفضل", value: top ? top.student.firstName.split(" ")[0] : "—", color: "text-amber-600", sub: top?.annualAvg?.toFixed(2) },
+          { icon: TrendingDown, label: "الأدنى", value: bottom && bottom !== top ? bottom.student.firstName.split(" ")[0] : "—", color: "text-rose-600", sub: bottom !== top ? bottom?.annualAvg?.toFixed(2) : undefined },
         ].map((s, i) => (
-          <motion.div key={i} className="p-3 text-center"
+          <motion.div key={i} className="p-2.5 text-center"
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: index * 0.08 + 0.4 + i * 0.05 }}>
-            <s.icon className={`w-4 h-4 mx-auto mb-1 ${s.color}`} />
-            <p className={`font-bold text-sm ${s.color}`}>{s.value}</p>
-            <p className="text-[10px] text-muted-foreground">{s.label}</p>
+            <s.icon className={`w-4 h-4 mx-auto mb-0.5 ${s.color}`} />
+            <p className={`font-bold text-sm ${s.color} truncate`}>{s.value}</p>
+            <p className="text-[10px] text-muted-foreground">{s.label}{s.sub ? ` · ${s.sub}` : ""}</p>
           </motion.div>
         ))}
       </div>
 
-      {/* Mini results */}
-      <div className="p-4 space-y-1.5 border-t max-h-48 overflow-y-auto">
+      {/* Mention distribution bar */}
+      {withAvg.length > 0 && (
+        <div className="px-4 pt-2">
+          <div className="flex h-2 rounded-full overflow-hidden bg-muted">
+            {(["excellent", "bien", "assez", "passable", "insuffisant"] as const).map((k, i) =>
+              buckets[k] > 0 ? (
+                <motion.div key={k}
+                  initial={{ width: 0 }} animate={{ width: `${(buckets[k] / withAvg.length) * 100}%` }}
+                  transition={{ delay: index * 0.08 + 0.6 + i * 0.05, duration: 0.5 }}
+                  style={{ background: BUCKET_COLORS[i] }}
+                  title={`${k}: ${buckets[k]}`}
+                />
+              ) : null
+            )}
+          </div>
+          <div className="flex justify-between mt-1 text-[9px] text-muted-foreground">
+            <span>ممتاز {buckets.excellent}</span>
+            <span>جيد {buckets.bien}</span>
+            <span>كافٍ {buckets.assez}</span>
+            <span>مقبول {buckets.passable}</span>
+            <span className="text-red-500">ضعيف {buckets.insuffisant}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Full ranked list */}
+      <div className="p-3 border-t max-h-64 overflow-y-auto">
+        <p className="text-[10px] font-bold text-muted-foreground mb-1.5 flex items-center gap-1">
+          <BarChart3 className="w-3 h-3" /> الترتيب حسب {trimestre === "annual" ? "المعدل السنوي" : `الفصل ${trimestre}`}
+          {median !== null && <span className="ms-auto">الوسيط: {median.toFixed(2)}</span>}
+        </p>
         {rows
           .map(r => ({ ...r, tAvg: getTrimAvg(r) }))
-          .sort((a, b) => (b.tAvg ?? 0) - (a.tAvg ?? 0))
-          .slice(0, 8)
+          .sort((a, b) => (b.tAvg ?? -1) - (a.tAvg ?? -1))
           .map((r, i) => (
-            <div key={r.student.id} className="flex items-center gap-2 text-xs">
-              <span className="text-muted-foreground w-4 tabular-nums text-center">{i + 1}</span>
-              <span className="flex-1 truncate font-medium">{r.student.firstName} {r.student.lastName}</span>
-              <span className={`tabular-nums font-bold ${(r.tAvg ?? 0) >= 10 ? "text-emerald-600" : "text-red-500"}`}>
+            <div key={r.student.id} className="flex items-center gap-2 text-xs py-0.5 rounded px-1 hover:bg-muted/40">
+              <span className={`w-5 text-center tabular-nums font-bold text-[10px] ${i < 3 ? "text-amber-600" : "text-muted-foreground"}`}>{i + 1}</span>
+              <span className="flex-1 truncate">{r.student.firstName} {r.student.lastName}</span>
+              <span className="text-[10px] text-muted-foreground tabular-nums hidden sm:inline">
+                {r.t1Avg?.toFixed(1) ?? "—"}/{r.t2Avg?.toFixed(1) ?? "—"}/{r.t3Avg?.toFixed(1) ?? "—"}
+              </span>
+              <span className={`tabular-nums font-bold w-10 text-center ${(r.tAvg ?? 0) >= 10 ? "text-emerald-600" : "text-red-500"}`}>
                 {r.tAvg !== null ? r.tAvg.toFixed(2) : "—"}
               </span>
             </div>
@@ -113,19 +162,43 @@ export default function CouncilsPage() {
   const [results, setResults] = useState<ResultRow[]>([]);
   const [niveau, setNiveau] = useState<string>("");
   const [trimestre, setTrimestre] = useState<string>("3");
+  const [annee, setAnnee] = useState<string>("2026-2027");
   const [loading, setLoading] = useState(true);
+
+  // Resolve the school's current academic year.
+  useEffect(() => {
+    fetch(`${BASE}api/school`, { credentials: "include" })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d?.annee) setAnnee(d.annee); })
+      .catch(() => {});
+  }, []);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const p = new URLSearchParams({ annee: CURRENT_YEAR });
+      const p = new URLSearchParams({ annee });
       if (niveau) p.set("niveau", niveau);
       const res = await fetch(`${BASE}api/results?${p}`, { credentials: "include" });
       if (res.ok) setResults(await res.json());
     } finally { setLoading(false); }
-  }, [niveau]);
+  }, [niveau, annee]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
+
+  const downloadPptx = async () => {
+    try {
+      const res = await fetch(`${BASE}api/stats/pptx?annee=${encodeURIComponent(annee)}`, { credentials: "include" });
+      if (!res.ok) throw new Error();
+      const blob = await res.blob();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `stats-${annee}.pptx`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    } catch {
+      // silent — button only shown when data exists
+    }
+  };
 
   const groups = groupByClass(results);
   const classKeys = Object.keys(groups).sort();
@@ -142,9 +215,18 @@ export default function CouncilsPage() {
           مجالس الأقسام
         </h1>
         <p className="text-sm text-muted-foreground mt-0.5">
-          ملخص كل قسم — النتائج والإحصائيات لكل مجلس
+          ملخص كل قسم — النتائج والإحصائيات لكل مجلس · {annee}
         </p>
       </motion.div>
+
+      <div className="flex gap-2 flex-wrap">
+        <Button size="sm" variant="outline" onClick={() => window.print()} className="gap-1.5 h-8 text-xs no-print">
+          <Printer className="w-3.5 h-3.5" /> طباعة
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => void downloadPptx()} className="gap-1.5 h-8 text-xs no-print">
+          <ClipboardList className="w-3.5 h-3.5" /> PowerPoint
+        </Button>
+      </div>
 
       <div className="flex gap-3 flex-wrap">
         <Select value={niveau || "__all__"} onValueChange={v => setNiveau(v === "__all__" ? "" : v)}>

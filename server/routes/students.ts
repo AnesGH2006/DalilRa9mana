@@ -1039,4 +1039,200 @@ router.post("/students/auto-detect-repeaters", async (req, res): Promise<void> =
   }
 });
 
+// ─── GET /stats/pptx — PowerPoint export of institution statistics ────────────
+router.get("/stats/pptx", async (req, res): Promise<void> => {
+  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
+  try {
+    const userId = req.user!.id;
+    const { annee } = req.query as Record<string, string>;
+    const conds = [eq(studentsTable.userId, userId), inArray(studentsTable.niveau, getSchoolLevelsForRequest(req))];
+    if (annee) conds.push(eq(studentsTable.annee, annee));
+    const all = await db.select().from(studentsTable).where(and(...conds));
+    if (all.length === 0) { res.status(404).json({ error: "No students" }); return; }
+    const studentIds = all.map(s => s.id);
+    const gradeRows = await db.select().from(gradesTable).where(and(
+      eq(gradesTable.userId, userId), inArray(gradesTable.studentId, studentIds),
+      ...(annee ? [eq(gradesTable.annee, annee)] : []),
+    ));
+    const absenceRows = await db.select().from(absencesTable).where(and(
+      eq(absencesTable.userId, userId), inArray(absencesTable.studentId, studentIds),
+      ...(annee ? [eq(absencesTable.annee, annee)] : []),
+    ));
+    const [school] = await db.select({ nom: schoolInfoTable.nom }).from(schoolInfoTable)
+      .where(eq(schoolInfoTable.userId, userId)).limit(1);
+
+    const PptxGenJS = (await import("pptxgenjs")).default;
+    const pptx = new PptxGenJS();
+    pptx.author = "Dalil Ra9mana";
+    pptx.title = `إحصائيات المؤسسة — ${annee ?? ""}`;
+
+    const NAVY = "1E3A8A", VIOLET = "7C3AED", SLATE = "334155", LIGHT = "F1F5F9";
+    const avgOf = (scores: number[]) => scores.length
+      ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 100) / 100 : null;
+
+    // Per-student annual average (same logic as /stats)
+    const gradeMap: Record<string, Record<string, Record<string, number>>> = {};
+    const storedAvgMap: Record<string, Record<string, number>> = {};
+    for (const g of gradeRows) {
+      const sc = parseFloat(String(g.score));
+      if (!Number.isFinite(sc)) continue;
+      if (g.subject === "__avg__") {
+        storedAvgMap[g.studentId] ??= {};
+        storedAvgMap[g.studentId]![String(g.trimestre)] = sc;
+      } else {
+        gradeMap[g.studentId] ??= {};
+        gradeMap[g.studentId][String(g.trimestre)] ??= {};
+        gradeMap[g.studentId][String(g.trimestre)]![g.subject] = sc;
+      }
+    }
+    const stuAvg = new Map<string, number>();
+    for (const s of all) {
+      const scores = gradeMap[s.id] ?? {};
+      const stored = storedAvgMap[s.id] ?? {};
+      const subs = getSubjectsForLevel(s.niveau as Niveau, (s.filiere ?? undefined) as LyceeFiliere | undefined);
+      const avgs = (["1", "2", "3"] as const)
+        .map(t => stored[t] ?? calcWeightedAvg(scores[t] ?? {}, subs))
+        .filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+      if (avgs.length) stuAvg.set(s.id, Math.round((avgs.reduce((a, b) => a + b, 0) / avgs.length) * 100) / 100);
+    }
+    const groupAvg = (group: typeof all) => {
+      const vals = group.map(s => stuAvg.get(s.id)).filter((v): v is number => v !== undefined);
+      return vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100 : null;
+    };
+
+    // ── Slide 1: title + KPIs ──
+    const s1 = pptx.addSlide();
+    s1.background = { color: NAVY };
+    s1.addText(school?.nom ?? "المؤسسة", { x: 0.6, y: 0.7, w: 8.5, fontSize: 30, bold: true, color: "FFFFFF", fontFace: "Arial" });
+    s1.addText("التقرير الإحصائي الشامل", { x: 0.6, y: 1.35, w: 8.5, fontSize: 18, color: "C7D2FE", fontFace: "Arial" });
+    s1.addText(`${annee ?? ""} · ${new Date().toLocaleDateString("ar-DZ")}`, { x: 0.6, y: 1.75, w: 8.5, fontSize: 13, color: "93C5FD", fontFace: "Arial" });
+    const boys = all.filter(s => s.sexe === "M").length;
+    const girls = all.filter(s => s.sexe === "F").length;
+    const admis = all.filter(s => s.resultat === "admis").length;
+    const nonAdmis = all.filter(s => s.resultat === "non_admis").length;
+    const mustarrak = all.filter(s => s.resultat === "mustarrak").length;
+    const passed = admis + mustarrak;
+    const decided = admis + nonAdmis;
+    const successRate = decided ? Math.round((passed / decided) * 100) : null;
+    const kpis: [string, string][] = [
+      ["إجمالي التلاميذ", String(all.length)],
+      ["الذكور / الإناث", `${boys} / ${girls}`],
+      ["الناجحون / الراسبون", `${admis} / ${nonAdmis}`],
+      ["المستدركون", String(mustarrak)],
+      ["نسبة النجاح", successRate !== null ? `${successRate}%` : "—"],
+      ["المعدل العام", groupAvg(all)?.toString() ?? "—"],
+    ];
+    kpis.forEach(([label, value], i) => {
+      const col = i % 3, row = Math.floor(i / 3);
+      s1.addShape(pptx.ShapeType.roundRect, { x: 0.6 + col * 3.05, y: 2.5 + row * 1.5, w: 2.8, h: 1.2, fill: { color: "312E81" }, line: { color: "4338CA", width: 1 } });
+      s1.addText(value, { x: 0.6 + col * 3.05, y: 2.65 + row * 1.5, w: 2.8, h: 0.6, align: "center", fontSize: 26, bold: true, color: "FFFFFF", fontFace: "Arial" });
+      s1.addText(label, { x: 0.6 + col * 3.05, y: 3.25 + row * 1.5, w: 2.8, h: 0.35, align: "center", fontSize: 12, color: "C7D2FE", fontFace: "Arial" });
+    });
+
+    // ── Slide 2: per-level table ──
+    const levels = getSchoolLevelsForRequest(req);
+    const levelRows = levels.map(niveau => {
+      const g = all.filter(s => s.niveau === niveau);
+      if (!g.length) return null;
+      const decidedG = g.filter(s => s.resultat === "admis" || s.resultat === "non_admis");
+      const rate = decidedG.length ? Math.round(((decidedG.filter(s => s.resultat === "admis").length + decidedG.filter(s => s.resultat === "mustarrak").length) / decidedG.length) * 100) : null;
+      return [
+        niveau,
+        String(g.length),
+        String(g.filter(s => s.sexe === "M").length),
+        String(g.filter(s => s.sexe === "F").length),
+        String(g.filter(s => s.resultat === "admis").length),
+        String(g.filter(s => s.resultat === "non_admis").length),
+        String(g.filter(s => s.resultat === "mustarrak").length),
+        rate !== null ? `${rate}%` : "—",
+        groupAvg(g)?.toString() ?? "—",
+      ];
+    }).filter(Boolean) as string[][];
+    if (levelRows.length) {
+      const s2 = pptx.addSlide();
+      s2.addText("الإحصائيات حسب المستوى", { x: 0.5, y: 0.4, w: 9, fontSize: 22, bold: true, color: NAVY, fontFace: "Arial" });
+      s2.addTable(
+        [["المستوى", "الإجمالي", "ذكور", "إناث", "ناجح", "راسب", "مستدرك", "نسبة النجاح", "المعدل"], ...levelRows],
+        { x: 0.5, y: 1.1, w: 9, fontSize: 12, color: SLATE, fontFace: "Arial",
+          border: { type: "solid", pt: 0.5, color: "CBD5E1" },
+          fill: { color: LIGHT },
+          headerFill: { color: NAVY }, headerColor: "FFFFFF",
+          align: "center", valign: "middle", rowH: 0.4 },
+      );
+    }
+
+    // ── Slide 3: per-class table ──
+    const classGroups = new Map<string, typeof all>();
+    for (const s of all) {
+      const key = `${s.niveau} ${s.classe}`;
+      classGroups.set(key, [...(classGroups.get(key) ?? []), s]);
+    }
+    const classRows = [...classGroups.entries()].map(([name, g]) => {
+      const decidedG = g.filter(s => s.resultat === "admis" || s.resultat === "non_admis");
+      const passedG = decidedG.filter(s => s.resultat === "admis" || s.resultat === "mustarrak").length;
+      const rate = decidedG.length ? Math.round((passedG / decidedG.length) * 100) : null;
+      return [name, String(g.length), String(g.filter(s => s.sexe === "M").length), String(g.filter(s => s.sexe === "F").length),
+        String(passedG), rate !== null ? `${rate}%` : "—", groupAvg(g)?.toString() ?? "—"];
+    }).sort((a, b) => a[0].localeCompare(b[0], "ar"));
+    const s3 = pptx.addSlide();
+    s3.addText("الإحصائيات حسب القسم", { x: 0.5, y: 0.4, w: 9, fontSize: 22, bold: true, color: NAVY, fontFace: "Arial" });
+    s3.addTable(
+      [["القسم", "الإجمالي", "ذكور", "إناث", "الناجحون+مستدرك", "نسبة النجاح", "المعدل"], ...classRows],
+      { x: 0.5, y: 1.05, w: 9, fontSize: 11, color: SLATE, fontFace: "Arial",
+        border: { type: "solid", pt: 0.5, color: "CBD5E1" },
+        fill: { color: LIGHT },
+        headerFill: { color: VIOLET }, headerColor: "FFFFFF",
+        align: "center", valign: "middle", rowH: 0.35 },
+    );
+
+    // ── Slide 4: subject averages chart + absences ──
+    const subjMap = new Map<string, number[]>();
+    for (const g of gradeRows) {
+      if (g.subject === "__avg__") continue;
+      const sc = parseFloat(String(g.score));
+      if (Number.isFinite(sc)) subjMap.set(g.subject, [...(subjMap.get(g.subject) ?? []), sc]);
+    }
+    const subjRows = [...subjMap.entries()].map(([name, scores]) => ({ name, avg: avgOf(scores) ?? 0 })).filter(r => r.avg > 0);
+    if (subjRows.length) {
+      const s4 = pptx.addSlide();
+      s4.addText("متوسط الدرجات حسب المادة", { x: 0.5, y: 0.4, w: 9, fontSize: 22, bold: true, color: NAVY, fontFace: "Arial" });
+      s4.addChart(pptx.ChartType.bar, [{
+        name: "المتوسط", labels: subjRows.map(r => r.name), values: subjRows.map(r => r.avg),
+      }], { x: 0.5, y: 1.0, w: 9, h: 4.5, barDir: "bar", showValue: true, dataLabelPosition: "outEnd",
+        chartColors: [VIOLET], catAxisLabelColor: SLATE, valAxisLabelColor: SLATE });
+    }
+
+    const absByStudent = new Map<string, number>();
+    for (const a of absenceRows) {
+      absByStudent.set(a.studentId, (absByStudent.get(a.studentId) ?? 0) + a.unjustifiedHours + a.justifiedHours);
+    }
+    const stuById = new Map(all.map(s => [s.id, s] as const));
+    const topAbsent = [...absByStudent.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10)
+      .map(([id, h]) => [stuById.get(id)?.nomPrenom ?? "—", `${stuById.get(id)?.classe ?? ""}`, String(h)]);
+    if (topAbsent.length) {
+      const s5 = pptx.addSlide();
+      s5.addText("أكثر التلاميذ غياباً (ساعات)", { x: 0.5, y: 0.4, w: 9, fontSize: 22, bold: true, color: NAVY, fontFace: "Arial" });
+      s5.addTable(
+        [["التلميذ", "القسم", "ساعات الغياب"], ...topAbsent],
+        { x: 0.5, y: 1.1, w: 9, fontSize: 13, color: SLATE, fontFace: "Arial",
+          border: { type: "solid", pt: 0.5, color: "CBD5E1" },
+          fill: { color: LIGHT },
+          headerFill: { color: "DC2626" }, headerColor: "FFFFFF",
+          align: "center", valign: "middle", rowH: 0.4 },
+      );
+    }
+
+    const buf = await pptx.write({ outputType: "nodebuffer" }) as Buffer;
+    res.set({
+      "Content-Type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "Content-Disposition": `attachment; filename="stats-${annee ?? "all"}.pptx"`,
+      "Cache-Control": "no-store",
+    });
+    res.send(buf);
+  } catch (err) {
+    req.log.error({ err }, "PPTX export failed");
+    res.status(500).json({ error: "Failed to generate presentation" });
+  }
+});
+
 export default router;

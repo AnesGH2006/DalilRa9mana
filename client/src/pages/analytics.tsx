@@ -9,7 +9,7 @@ import {
 } from "recharts";
 import {
   TrendingUp, Users, UserCheck, UserX, Award, BarChart3,
-  GitCompare, ChevronDown, ChevronUp, Printer,
+  GitCompare, ChevronDown, ChevronUp, Printer, FileBarChart,
 } from "lucide-react";
 import { CountUp } from "@/components/count-up";
 import type { DashboardStats } from "@shared/types";
@@ -477,6 +477,28 @@ export default function AnalyticsPage() {
             >
               <Printer className="w-3.5 h-3.5" />
               طباعة
+            </Button>
+          </motion.div>
+
+          <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }}>
+            <Button
+              size="sm" variant="outline"
+              onClick={async () => {
+                try {
+                  const res = await fetch(`${import.meta.env.BASE_URL}api/stats/pptx?annee=${encodeURIComponent(year)}`, { credentials: "include" });
+                  if (!res.ok) return;
+                  const blob = await res.blob();
+                  const a = document.createElement("a");
+                  a.href = URL.createObjectURL(blob);
+                  a.download = `stats-${year}.pptx`;
+                  a.click();
+                  URL.revokeObjectURL(a.href);
+                } catch { /* ignore */ }
+              }}
+              className="gap-2 h-9 font-semibold text-xs no-print"
+            >
+              <FileBarChart className="w-3.5 h-3.5" />
+              PowerPoint
             </Button>
           </motion.div>
 
