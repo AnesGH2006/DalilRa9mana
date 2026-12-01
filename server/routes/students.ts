@@ -1343,9 +1343,11 @@ router.get("/stats/pptx", async (req, res): Promise<void> => {
 
     const buf = await pptx.write({ outputType: "nodebuffer" }) as Buffer;
     const slug = [annee, niveau, classe, period !== "annual" ? `t${period}` : null].filter(Boolean).join("-");
+    const asciiName = `councils-${slug || "stats"}.pptx`;
+    const utf8Name = encodeURIComponent(`${schoolName}-${slug || "stats"}.pptx`);
     res.set({
       "Content-Type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-      "Content-Disposition": `attachment; filename="${schoolName.replace(/[^\w\u0600-\u06FF-]+/g, "_")}-${slug || "stats"}.pptx"`,
+      "Content-Disposition": `attachment; filename="${asciiName}"; filename*=UTF-8''${utf8Name}`,
       "Cache-Control": "no-store",
     });
     res.send(buf);
