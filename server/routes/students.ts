@@ -1300,6 +1300,154 @@ router.get("/stats/pptx", async (req, res): Promise<void> => {
       }
     }
 
+    // ── Slide: تطور الفصول — mean period averages across students ──
+    {
+      const trimAvgs = (["1", "2", "3"] as const).map(t => {
+        const vals = [...stuTrims.values()].map(x => t === "1" ? x.t1 : t === "2" ? x.t2 : x.t3).filter((v): v is number => v !== null);
+        return { t, avg: vals.length ? avgOf(vals) ?? 0 : 0 };
+      });
+      const annVals = [...stuAvg.values()];
+      const annualAvg = annVals.length ? avgOf(annVals) ?? 0 : 0;
+      if (trimAvgs.some(x => x.avg > 0) || annualAvg > 0) {
+        const st = pptx.addSlide();
+        pptxTitle(st, "تطور المعدل عبر الفصول", "متوسط المعدلات الفصلية للمؤسسة", PPTX.INDIGO);
+        st.addChart(pptx.ChartType.bar, [{
+          name: "المتوسط", labels: ["الفصل الأول", "الفصل الثاني", "الفصل الثالث", "السنوي"],
+          values: [...trimAvgs.map(x => Math.round(x.avg * 100) / 100), Math.round(annualAvg * 100) / 100],
+        }], { x: 0.5, y: 1.5, w: 9, h: 4.2, barDir: "col", showValue: true, dataLabelPosition: "outEnd",
+          dataLabelColor: PPTX.SLATE, dataLabelFontSize: 12, dataLabelFormatCode: "0.00",
+          chartColors: [PPTX.INDIGO], catAxisLabelColor: PPTX.SLATE, valAxisLabelColor: PPTX.MUTED,
+          valAxisMinVal: 0, catAxisLabelFontSize: 12, valAxisLabelFontSize: 10 });
+        const delta = trimAvgs[2]!.avg - trimAvgs[0]!.avg;
+        if (Math.abs(delta) > 0.05) {
+          st.addText(`${delta >= 0 ? "تحسّن" : "تراجع"} من الفصل الأول إلى الثالث: ${delta >= 0 ? "+" : ""}${delta.toFixed(2)} نقطة`,
+            { x: 0.5, y: 6.0, w: 9, h: 0.5, align: "center", fontSize: 14, bold: true, color: delta >= 0 ? PPTX.EMERALD : PPTX.RED, fontFace: "Arial" });
+        }
+        pptxFooter(st, schoolName, periodLabel);
+      }
+    }
+
+    // ── Slide: تحليل الغيابات — justified vs unjustified + top absent ──
+    {
+      let just = 0, unj = 0;
+      for (const a of absenceRows) { just += a.justifiedHours; unj += a.unjustifiedHours; }
+      if (just + unj > 0) {
+        const st = pptx.addSlide();
+        pptxTitle(st, "تحليل الغيابات", `${just} ساعة مبررة · ${unj} ساعة غير مبررة`, PPTX.RED);
+        st.addChart(pptx.ChartType.bar, [{
+          name: "الساعات", labels: ["مبررة", "غير مبررة"], values: [just, unj],
+        }], { x: 0.5, y: 1.5, w: 4.5, h: 3.2, barDir: "col", showValue: true, dataLabelPosition: "outEnd",
+          chartColors: [PPTX.EMERALD, PPTX.RED], catAxisLabelColor: PPTX.SLATE, valAxisLabelColor: PPTX.MUTED,
+          catAxisLabelFontSize: 12, valAxisLabelFontSize: 10 });
+        const stuById2 = new Map(all.map(s => [s.id, s] as const));
+        const top5 = [...absenceRows.reduce((m, a) => {
+          const cur = m.get(a.studentId) ?? { j: 0, u: 0 };
+          cur.j += a.justifiedHours; cur.u += a.unjustifiedHours;
+          m.set(a.studentId, cur); return m;
+        }, new Map<string, { j: number; u: number }>()).entries()]
+          .sort((a, b) => (b[1].j + b[1].u) - (a[1].j + a[1].u)).slice(0, 8)
+          .map(([id, h]) => {
+            const s = stuById2.get(id);
+            return [s?.nomPrenom ?? "—", `${s?.niveau ?? ""} ${s?.classe ?? ""}`, String(h.j + h.u), String(h.u)];
+          });
+        if (top5.length) {
+          st.addTable(
+            [["التلميذ", "القسم", "الإجمالي", "غير مبرر"], ...top5],
+            { x: 5.3, y: 1.5, w: 4.2, fontSize: 10, color: PPTX.SLATE, fontFace: "Arial",
+              border: { type: "solid", pt: 0.5, color: PPTX.BORDER }, fill: { color: PPTX.LIGHT },
+              headerFill: { color: PPTX.RED }, headerColor: PPTX.WHITE,
+              align: "center", valign: "middle", rowH: 0.38 },
+          );
+        }
+        pptxFooter(st, schoolName, periodLabel);
+      }
+    }
+
+    // ── Slide: ترتيب الأقسام — top classes by success rate ──
+    if (classRows.length > 1) {
+      const sorted = [...classRows].sort((a, b) => b.rate - a.rate);
+      const topClasses = sorted.slice(0, Math.min(10, sorted.length));
+      const st = pptx.addSlide();
+      pptxTitle(st, "ترتيب الأقسام حسب نسبة النجاح", "الأعلى أداءً", PPTX.EMERALD);
+      st.addChart(pptx.ChartType.bar, [{
+        name: "نسبة النجاح %",
+        labels: topClasses.map(c => c.name),
+        values: topClasses.map(c => Math.round(c.rate)),
+      }], { x: 0.5, y: 1.5, w: 9, h: 5.2, barDir: "bar", showValue: true, dataLabelPosition: "outEnd",
+        dataLabelColor: PPTX.SLATE, dataLabelFontSize: 11,
+        chartColors: [PPTX.EMERALD], catAxisLabelColor: PPTX.SLATE, valAxisLabelColor: PPTX.MUTED,
+        valAxisMaxVal: 100, valGridLine: { style: "dash" }, catAxisLabelFontSize: 11, valAxisLabelFontSize: 10 });
+      pptxFooter(st, schoolName, periodLabel);
+    }
+
+    // ── Slide: المتحسنون والمتراجعون (t1 → t3) ──
+    {
+      const prog = all.map(s => {
+        const tr = stuTrims.get(s.id);
+        return { s, d: tr && tr.t1 !== null && tr.t3 !== null ? tr.t3 - tr.t1 : null };
+      }).filter((x): x is { s: (typeof all)[number]; d: number } => x.d !== null).sort((a, b) => b.d - a.d);
+      if (prog.length >= 4) {
+        const gainers = prog.slice(0, 5);
+        const decliners = prog.slice(-5).reverse();
+        const st = pptx.addSlide();
+        pptxTitle(st, "أكبر المتحسنين والمتراجعين", "تطور المعدل من الفصل الأول إلى الثالث", PPTX.VIOLET);
+        const mkRows = (list: typeof prog, up: boolean) => list.map((x, i) => [
+          String(i + 1), x.s.nomPrenom, `${x.s.niveau} ${x.s.classe}`,
+          (stuTrims.get(x.s.id)!.t1 ?? 0).toFixed(1), (stuTrims.get(x.s.id)!.t3 ?? 0).toFixed(1),
+          `${up ? "+" : ""}${x.d.toFixed(2)}`,
+        ]);
+        st.addTable(
+          [["#", "المتحسنون", "القسم", "ف1", "ف3", "التطور"], ...mkRows(gainers, true)],
+          { x: 0.4, y: 1.5, w: 4.6, fontSize: 10, color: PPTX.SLATE, fontFace: "Arial",
+            border: { type: "solid", pt: 0.5, color: PPTX.BORDER }, fill: { color: PPTX.LIGHT },
+            headerFill: { color: PPTX.EMERALD }, headerColor: PPTX.WHITE,
+            align: "center", valign: "middle", rowH: 0.42 },
+        );
+        st.addTable(
+          [["#", "المتراجعون", "القسم", "ف1", "ف3", "التطور"], ...mkRows(decliners, false)],
+          { x: 5.2, y: 1.5, w: 4.4, fontSize: 10, color: PPTX.SLATE, fontFace: "Arial",
+            border: { type: "solid", pt: 0.5, color: PPTX.BORDER }, fill: { color: PPTX.LIGHT },
+            headerFill: { color: PPTX.RED }, headerColor: PPTX.WHITE,
+            align: "center", valign: "middle", rowH: 0.42 },
+        );
+        pptxFooter(st, schoolName, periodLabel);
+      }
+    }
+
+    // ── Slide: توزيع الشهادات — mention buckets pie ──
+    {
+      const buckets = [0, 0, 0, 0, 0];
+      for (const v of stuAvg.values()) {
+        if (v >= 16) buckets[0]!++;
+        else if (v >= 14) buckets[1]!++;
+        else if (v >= 12) buckets[2]!++;
+        else if (v >= 10) buckets[3]!++;
+        else buckets[4]!++;
+      }
+      if (buckets.some(n => n > 0)) {
+        const st = pptx.addSlide();
+        pptxTitle(st, "توزيع الشهادات", "ممتاز ≥16 · جيد ≥14 · كافٍ ≥12 · مقبول ≥10 · ضعيف <10", PPTX.AMBER);
+        st.addChart(pptx.ChartType.doughnut, [{
+          name: "الشهادات",
+          labels: ["ممتاز", "جيد", "كافٍ", "مقبول", "ضعيف"],
+          values: buckets,
+        }], { x: 0.5, y: 1.5, w: 5.5, h: 4.8, showPercent: true, showLegend: true, legendPos: "r",
+          legendColor: PPTX.SLATE, dataLabelColor: PPTX.WHITE, dataLabelFontSize: 11,
+          chartColors: ["10B981", "34D399", "F59E0B", "FB923C", "EF4444"] });
+        const totalScored = stuAvg.size;
+        const rows2 = buckets.map((n, i) => [
+          ["ممتاز", "جيد", "كافٍ", "مقبول", "ضعيف"][i]!, String(n),
+          totalScored ? `${((n / totalScored) * 100).toFixed(1)}%` : "0%",
+        ]);
+        st.addTable([["الشهادة", "العدد", "النسبة"], ...rows2],
+          { x: 6.3, y: 1.8, w: 3.2, fontSize: 12, color: PPTX.SLATE, fontFace: "Arial",
+            border: { type: "solid", pt: 0.5, color: PPTX.BORDER }, fill: { color: PPTX.LIGHT },
+            headerFill: { color: PPTX.AMBER }, headerColor: PPTX.WHITE,
+            align: "center", valign: "middle", rowH: 0.5 });
+        pptxFooter(st, schoolName, periodLabel);
+      }
+    }
+
     // ── Slide: subject averages (emerald bars) ──
     const subjMap = new Map<string, number[]>();
     for (const g of gradeRows) {

@@ -25,6 +25,9 @@ interface StatsResp {
   total: number; boys: number; girls: number;
   admis: number; nonAdmis: number; mustarrak: number;
   averageGrade: number | null; boysAvgGrade: number | null; girlsAvgGrade: number | null;
+  justifiedHours?: number; unjustifiedHours?: number;
+  topAbsentStudents?: { id: string; nomPrenom: string; niveau: string; classe: string; justifiedHours: number; unjustifiedHours: number; totalHours: number }[];
+  gradesByTrimester?: { trimestre: number; average: number; count: number }[];
   gradesBySubject: { subject: string; average: number; count: number; passed: number }[];
   byLevel: { niveau: string; total: number; boys: number; girls: number; admis: number; nonAdmis: number; mustarrak: number; averageGrade: number | null }[];
   byClass: { niveau: string; classe: string; total: number; boys: number; girls: number; admis: number; nonAdmis: number; mustarrak: number; averageGrade: number | null }[];
@@ -342,6 +345,131 @@ function CertificatesDist({ rows, t }: { rows: ResultRow[]; t: string }) {
   );
 }
 
+/* ───────── 5b. تطور الفصول ───────── */
+
+function TrimesterTrend({ rows }: { rows: ResultRow[] }) {
+  const data = (["1", "2", "3", "annual"] as const).map(t => {
+    const vals = rows.map(r => periodAvg(r, t)).filter((v): v is number => v !== null);
+    return { t, label: TRIM_LABEL[t]!, avg: vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null, n: vals.length };
+  });
+  const max = Math.max(...data.map(d => d.avg ?? 0), 1);
+  const colors = ["#6366f1", "#8b5cf6", "#a855f7", "#059669"];
+  return (
+    <div className="rounded-2xl border bg-card p-5 shadow-sm">
+      <h3 className="text-center text-lg font-bold mb-5 flex items-center justify-center gap-2">
+        <TrendingUp className="w-5 h-5 text-indigo-500" /> تطور المعدل عبر الفصول
+      </h3>
+      <div className="flex items-end justify-center gap-6 h-44">
+        {data.map((d, i) => (
+          <div key={d.t} className="flex flex-col items-center gap-1 flex-1 max-w-28">
+            <span className="text-sm font-extrabold tabular-nums">{d.avg !== null ? d.avg.toFixed(2) : "—"}</span>
+            <motion.div
+              initial={{ height: 0 }} whileInView={{ height: `${((d.avg ?? 0) / max) * 100}%` }} viewport={{ once: true }}
+              transition={{ duration: 0.7, delay: i * 0.12, ease: "easeOut" }}
+              className="w-full rounded-t-xl min-h-2"
+              style={{ background: `linear-gradient(to top, ${colors[i]}, ${colors[i]}88)` }}
+            />
+            <span className="text-[11px] text-muted-foreground text-center leading-tight">{d.label}</span>
+            <span className="text-[9px] text-muted-foreground">{d.n} تلميذاً</span>
+          </div>
+        ))}
+      </div>
+      {/* deltas */}
+      {data[0]!.avg !== null && data[2]!.avg !== null && (
+        <p className={`text-center text-xs mt-4 font-bold ${data[2]!.avg! >= data[0]!.avg! ? "text-emerald-600" : "text-red-500"}`}>
+          {data[2]!.avg! >= data[0]!.avg! ? "↗" : "↘"} تطور من الفصل الأول إلى الثالث:{" "}
+          {(data[2]!.avg! - data[0]!.avg!) >= 0 ? "+" : ""}{(data[2]!.avg! - data[0]!.avg!).toFixed(2)} نقطة
+        </p>
+      )}
+    </div>
+  );
+}
+
+/* ───────── 5c. تحليل الغيابات ───────── */
+
+function AbsenceAnalysis({ stats }: { stats: StatsResp | null }) {
+  const just = stats?.justifiedHours ?? 0;
+  const unj = stats?.unjustifiedHours ?? 0;
+  const total = just + unj || 1;
+  const top = (stats?.topAbsentStudents ?? []).slice(0, 6);
+  return (
+    <div className="rounded-2xl border bg-card p-5 shadow-sm space-y-4">
+      <h3 className="text-center text-lg font-bold flex items-center justify-center gap-2">
+        <Users className="w-5 h-5 text-red-500" /> تحليل الغيابات
+      </h3>
+      {/* justified vs unjustified bar */}
+      <div>
+        <div className="flex h-8 rounded-full overflow-hidden bg-muted">
+          <motion.div initial={{ width: 0 }} whileInView={{ width: `${(just / total) * 100}%` }} viewport={{ once: true }}
+            transition={{ duration: 0.8 }} className="bg-emerald-500 flex items-center justify-center text-white text-xs font-bold" >
+            {just > 0 && `${just}س مبرر`}
+          </motion.div>
+          <motion.div initial={{ width: 0 }} whileInView={{ width: `${(unj / total) * 100}%` }} viewport={{ once: true }}
+            transition={{ duration: 0.8, delay: 0.15 }} className="bg-red-500 flex items-center justify-center text-white text-xs font-bold">
+            {unj > 0 && `${unj}س غير مبرر`}
+          </motion.div>
+        </div>
+        <div className="flex justify-between mt-1.5 text-[10px] text-muted-foreground">
+          <span>مبرر {((just / total) * 100).toFixed(0)}%</span>
+          <span className="text-red-500">غير مبرر {((unj / total) * 100).toFixed(0)}%</span>
+        </div>
+      </div>
+      {/* top absent mini list */}
+      {top.length > 0 && (
+        <div className="border-t pt-3 space-y-1.5">
+          <p className="text-[10px] font-bold text-muted-foreground mb-1">أكثر التلاميذ غياباً:</p>
+          {top.map((a, i) => (
+            <div key={a.id} className="flex items-center gap-2 text-xs">
+              <span className={`w-5 text-center font-bold ${i < 3 ? "text-red-500" : "text-muted-foreground"}`}>{i + 1}</span>
+              <span className="flex-1 truncate">{a.nomPrenom}</span>
+              <span className="text-muted-foreground text-[10px]">{a.classe}</span>
+              <span className="font-bold tabular-nums text-red-500 w-14 text-left">{a.totalHours}س</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ───────── 5d. المتحسنون والمتراجعون ───────── */
+
+function ProgressLeaders({ rows }: { rows: ResultRow[] }) {
+  const prog = rows
+    .map(r => ({ r, d: r.t3Avg !== null && r.t1Avg !== null ? r.t3Avg - r.t1Avg : null }))
+    .filter((x): x is { r: ResultRow; d: number } => x.d !== null)
+    .sort((a, b) => b.d - a.d);
+  const gainers = prog.slice(0, 5);
+  const decliners = prog.slice(-5).reverse();
+  const Row = ({ x, i, up }: { x: { r: ResultRow; d: number }; i: number; up: boolean }) => (
+    <div key={x.r.student.id} className="flex items-center gap-2 text-xs py-1">
+      <span className="w-5 text-center font-bold text-muted-foreground">{i + 1}</span>
+      <span className="flex-1 truncate">{x.r.student.nomPrenom}</span>
+      <span className="text-[10px] text-muted-foreground tabular-nums">{x.r.t1Avg?.toFixed(1)}→{x.r.t3Avg?.toFixed(1)}</span>
+      <span className={`font-bold tabular-nums w-14 text-left ${up ? "text-emerald-600" : "text-red-500"}`}>
+        {up ? "+" : ""}{x.d.toFixed(2)}
+      </span>
+    </div>
+  );
+  return (
+    <div className="rounded-2xl border bg-card p-5 shadow-sm">
+      <h3 className="text-center text-lg font-bold mb-4 flex items-center justify-center gap-2">
+        <TrendingUp className="w-5 h-5 text-emerald-600" /> تطور التلاميذ (ف1 ← ف3)
+      </h3>
+      <div className="grid sm:grid-cols-2 gap-4">
+        <div>
+          <p className="text-xs font-bold text-emerald-600 mb-2 flex items-center gap-1">▲ أكبر المتحسنين</p>
+          {gainers.length ? gainers.map((x, i) => <Row key={x.r.student.id} x={x} i={i} up />) : <p className="text-xs text-muted-foreground">لا توجد بيانات</p>}
+        </div>
+        <div>
+          <p className="text-xs font-bold text-red-500 mb-2 flex items-center gap-1">▼ أكبر المتراجعين</p>
+          {decliners.length ? decliners.map((x, i) => <Row key={x.r.student.id} x={x} i={i} up={false} />) : <p className="text-xs text-muted-foreground">لا توجد بيانات</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* ───────── 6. نتائج المواد ───────── */
 
 function SubjectsChart({ stats }: { stats: StatsResp | null }) {
@@ -623,6 +751,13 @@ export default function CouncilsPage() {
             <Section icon={BookOpen} title="نتائج المواد" subtitle="متوسط كل مادة على مستوى المؤسسة">
               <SubjectsChart stats={statsResp} />
             </Section>
+          </div>
+
+          {/* 5e — تحليلات متقدمة: تطور الفصول + الغيابات + المتحسنون */}
+          <div className="grid lg:grid-cols-3 gap-6">
+            <TrimesterTrend rows={rows} />
+            <AbsenceAnalysis stats={statsResp} />
+            <ProgressLeaders rows={rows} />
           </div>
 
           {/* 7+8 — المتفوقون وقائمة التلاميذ */}
