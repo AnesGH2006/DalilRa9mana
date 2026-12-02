@@ -1342,6 +1342,35 @@ router.get("/stats/pptx", async (req, res): Promise<void> => {
     }
 
     const buf = await pptx.write({ outputType: "nodebuffer" }) as Buffer;
+
+    // ── Inject smooth slide transitions (pptxgenjs has no transition API) ──
+    const JSZip = (await import("jszip")).default;
+    const zip = await JSZip.loadAsync(buf);
+    const TRANSITIONS = [
+      '<p:fade/>',
+      '<p:push dir="l"/>',
+      '<p:wipe dir="u"/>',
+      '<p:split orient="horz" dir="out"/>',
+      '<p:circle/>',
+      '<p:pull dir="l"/>',
+      '<p:fade thruBlk="1"/>',
+    ];
+    const slideFiles = Object.keys(zip.files)
+      .filter(f => /^ppt\/slides\/slide\d+\.xml$/.test(f))
+      .sort((a, b) => parseInt(a.match(/\d+/)![0]!, 10) - parseInt(b.match(/\d+/)![0]!, 10));
+    for (let i = 0; i < slideFiles.length; i++) {
+      const name = slideFiles[i]!;
+      const file = zip.file(name)!;
+      let xml = await file.async("string");
+      if (!xml.includes("<p:transition")) {
+        const t = TRANSITIONS[i % TRANSITIONS.length]!;
+        xml = xml.replace("</p:sld>",
+          `<p:transition xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" spd="med" advClick="1">${t}</p:transition></p:sld>`);
+        zip.file(name, xml);
+      }
+    }
+    const finalBuf = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+
     const slug = [annee, niveau, classe, period !== "annual" ? `t${period}` : null].filter(Boolean).join("-");
     const asciiName = `councils-${slug || "stats"}.pptx`;
     const utf8Name = encodeURIComponent(`${schoolName}-${slug || "stats"}.pptx`);
@@ -1350,7 +1379,7 @@ router.get("/stats/pptx", async (req, res): Promise<void> => {
       "Content-Disposition": `attachment; filename="${asciiName}"; filename*=UTF-8''${utf8Name}`,
       "Cache-Control": "no-store",
     });
-    res.send(buf);
+    res.send(finalBuf);
   } catch (err) {
     req.log.error({ err }, "PPTX export failed");
     res.status(500).json({ error: "Failed to generate presentation" });

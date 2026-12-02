@@ -1,10 +1,10 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import {
-  ChevronLeft, ChevronRight, LayoutGrid, Layers, Trophy, Users, Target, TrendingUp,
-  UserCheck, UserMinus, Printer, Presentation, Calendar, ListChecks,
+  ClipboardList, Users, TrendingUp, Award, TrendingDown, Printer, BarChart3,
+  LayoutGrid, Layers, Trophy, Mars, Venus, BookOpen, GraduationCap, FileBarChart,
 } from "lucide-react";
 import { SCHOOL_LEVELS } from "@/lib/deployment";
 
@@ -12,13 +12,22 @@ const BASE = import.meta.env.BASE_URL;
 const LEVELS = SCHOOL_LEVELS;
 
 interface ResultRow {
-  student: { id: string; nomPrenom: string; niveau: string; classe: string };
+  student: { id: string; nomPrenom: string; niveau: string; classe: string; sexe?: string };
   annualAvg: number | null;
   t1Avg: number | null;
   t2Avg: number | null;
   t3Avg: number | null;
   passed: boolean;
   rank: number | null;
+}
+
+interface StatsResp {
+  total: number; boys: number; girls: number;
+  admis: number; nonAdmis: number; mustarrak: number;
+  averageGrade: number | null; boysAvgGrade: number | null; girlsAvgGrade: number | null;
+  gradesBySubject: { subject: string; average: number; count: number; passed: number }[];
+  byLevel: { niveau: string; total: number; boys: number; girls: number; admis: number; nonAdmis: number; mustarrak: number; averageGrade: number | null }[];
+  byClass: { niveau: string; classe: string; total: number; boys: number; girls: number; admis: number; nonAdmis: number; mustarrak: number; averageGrade: number | null }[];
 }
 
 const TRIM_LABEL: Record<string, string> = {
@@ -35,154 +44,443 @@ function computeStats(rows: ResultRow[], t: string) {
     .sort((a, b) => b.v - a.v);
   const total = scored.length;
   const passed = scored.filter(x => x.v >= 10).length;
-  const avg = total ? scored.reduce((s, x) => s + x.v, 0) / total : null;
-  return { scored, total, passed, failed: total - passed, rate: total ? (passed / total) * 100 : 0, avg };
+  return {
+    scored, total, passed, failed: total - passed,
+    rate: total ? (passed / total) * 100 : 0,
+    avg: total ? scored.reduce((s, x) => s + x.v, 0) / total : null,
+  };
 }
 type Stats = ReturnType<typeof computeStats>;
 
-/* ───────────── Slides ───────────── */
+/* ───────── Section wrapper ───────── */
 
-function Kpi({ icon: Icon, value, label, className, i }: {
-  icon: React.ElementType; value: string | number; label: string; className: string; i: number;
+function Section({ icon: Icon, title, subtitle, children, delay = 0 }: {
+  icon: React.ElementType; title: string; subtitle?: string; children: React.ReactNode; delay?: number;
+}) {
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-40px" }}
+      transition={{ duration: 0.5, delay }}
+      className="rounded-3xl border bg-card shadow-sm overflow-hidden"
+    >
+      <div className="px-5 py-4 border-b bg-gradient-to-l from-violet-50 to-indigo-50 dark:from-violet-950/30 dark:to-indigo-950/20 flex items-center gap-3">
+        <div className="w-10 h-10 rounded-xl bg-violet-500 flex items-center justify-center shadow-md shadow-violet-200 dark:shadow-violet-900">
+          <Icon className="w-5 h-5 text-white" />
+        </div>
+        <div>
+          <h2 className="font-bold text-foreground">{title}</h2>
+          {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
+        </div>
+      </div>
+      <div className="p-5">{children}</div>
+    </motion.section>
+  );
+}
+
+/* ───────── 1. نظرة عامة ───────── */
+
+function KpiCard({ icon: Icon, value, label, grad, delay }: {
+  icon: React.ElementType; value: string | number; label: string; grad: string; delay: number;
 }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.07 }}
-      className={`rounded-3xl text-white text-center py-6 px-4 shadow-lg ${className}`}
+      initial={{ opacity: 0, y: 20, scale: 0.96 }} whileInView={{ opacity: 1, y: 0, scale: 1 }} viewport={{ once: true }}
+      transition={{ delay, duration: 0.4 }}
+      whileHover={{ y: -4, boxShadow: "0 8px 30px rgba(0,0,0,0.12)" }}
+      className={`rounded-2xl text-white text-center py-5 px-3 shadow-sm bg-gradient-to-br ${grad}`}
     >
-      <div className="w-12 h-12 rounded-full bg-white/20 mx-auto flex items-center justify-center">
-        <Icon className="w-6 h-6" />
+      <div className="w-10 h-10 rounded-full bg-white/20 mx-auto flex items-center justify-center">
+        <Icon className="w-5 h-5" />
       </div>
-      <p className="text-5xl font-extrabold mt-3 tabular-nums">{value}</p>
-      <p className="text-sm opacity-80 mt-1">{label}</p>
+      <p className="text-4xl font-extrabold mt-2 tabular-nums">{value}</p>
+      <p className="text-xs opacity-80 mt-0.5">{label}</p>
     </motion.div>
   );
 }
 
-function ResultsChart({ s }: { s: Stats }) {
-  const pct = (n: number) => (s.total ? (n / s.total) * 100 : 0);
-  const bars = [
-    { label: "إجمالي التلاميذ", count: s.total, p: 100, color: "#1f7a4a" },
-    { label: "الناجحون", count: s.passed, p: pct(s.passed), color: "#2d7d4d" },
-    { label: "الراسبون", count: s.failed, p: pct(s.failed), color: "#b9525b" },
+function OverviewKpis({ rows, t }: { rows: ResultRow[]; t: string }) {
+  const s = computeStats(rows, t);
+  const kpis = [
+    { icon: Users, value: rows.length, label: "إجمالي التلاميذ", grad: "from-emerald-700 to-emerald-600" },
+    { icon: TrendingUp, value: s.passed, label: "الناجحون", grad: "from-emerald-600 to-emerald-500" },
+    { icon: TrendingDown, value: s.failed, label: "الراسبون", grad: "from-red-500 to-rose-500" },
+    { icon: Award, value: `${s.rate.toFixed(1)}%`, label: "نسبة النجاح", grad: "from-teal-600 to-emerald-600" },
+    { icon: BarChart3, value: s.avg !== null ? s.avg.toFixed(2) : "—", label: "المعدل العام", grad: "from-violet-500 to-indigo-500" },
   ];
-  const colsCls = "grid grid-cols-3 gap-[10%] px-[4%]";
   return (
-    <div className="rounded-[2rem] border bg-card p-6 shadow-sm">
-      <h3 className="text-center text-2xl font-extrabold mb-6">توزيع النتائج</h3>
-      <div dir="ltr">
-        <div className="flex gap-2">
-          <div className="relative h-64 w-10 text-[11px] text-muted-foreground">
-            {[100, 75, 50, 25, 0].map(t => (
-              <span key={t} className="absolute right-1 -translate-y-1/2" style={{ top: `${100 - t}%` }}>{t}%</span>
-            ))}
-          </div>
-          <div className="relative h-64 flex-1">
-            {[100, 75, 50, 25, 0].map(t => (
-              <div key={t} className="absolute inset-x-0 border-t border-dashed border-border" style={{ top: `${100 - t}%` }} />
-            ))}
-            <div className="absolute inset-x-0 border-t-2 border-dotted border-red-400/80" style={{ top: "50%" }} />
-            <div className={`absolute inset-0 items-end ${colsCls}`}>
-              {bars.map((b, i) => (
-                <div key={b.label} className="relative h-full flex items-end">
-                  <motion.div
-                    className="relative w-full rounded-t-xl flex items-center justify-center text-white font-extrabold text-xl"
-                    style={{ background: b.color }}
-                    initial={{ height: 0 }} animate={{ height: `${b.p}%` }}
-                    transition={{ delay: 0.2 + i * 0.1, duration: 0.6 }}
-                  >
-                    <span className="tabular-nums">{b.count}</span>
-                    <span className="absolute -top-7 left-1/2 -translate-x-1/2 text-foreground text-base">{Math.round(b.p)}%</span>
-                  </motion.div>
-                </div>
-              ))}
+    <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+      {kpis.map((k, i) => <KpiCard key={k.label} {...k} delay={i * 0.07} />)}
+    </div>
+  );
+}
+
+/* ───────── 2. حسب الجنس ───────── */
+
+function GenderSection({ rows, t, stats }: { rows: ResultRow[]; t: string; stats: StatsResp | null }) {
+  const mk = (sex: string) => {
+    const g = rows.filter(r => r.student.sexe === sex);
+    const s = computeStats(g, t);
+    return { count: g.length, ...s };
+  };
+  const boys = mk("M");
+  const girls = mk("F");
+  const max = Math.max(boys.rate, girls.rate, 1);
+  const cards = [
+    { label: "الذكور", icon: Mars, color: "sky", data: boys, avg: stats?.boysAvgGrade },
+    { label: "الإناث", icon: Venus, color: "rose", data: girls, avg: stats?.girlsAvgGrade },
+  ];
+  return (
+    <div className="grid md:grid-cols-2 gap-4">
+      {cards.map((c, i) => (
+        <motion.div key={c.label}
+          initial={{ opacity: 0, x: i === 0 ? -20 : 20 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }}
+          transition={{ delay: i * 0.1 }}
+          className="rounded-2xl border bg-card p-5 shadow-sm">
+          <div className="flex items-center gap-3 mb-4">
+            <div className={`w-11 h-11 rounded-xl flex items-center justify-center ${c.color === "sky" ? "bg-sky-100 text-sky-600" : "bg-rose-100 text-rose-500"}`}>
+              <c.icon className="w-6 h-6" />
+            </div>
+            <div>
+              <p className="font-bold">{c.label}</p>
+              <p className="text-xs text-muted-foreground">{c.data.count} تلميذاً</p>
+            </div>
+            <div className="ms-auto text-left">
+              <p className="text-2xl font-extrabold tabular-nums">{c.data.rate.toFixed(1)}%</p>
+              <p className="text-[10px] text-muted-foreground">نسبة النجاح</p>
             </div>
           </div>
-        </div>
-        <div className={`ml-12 mt-2 text-sm text-muted-foreground text-center ${colsCls}`} dir="rtl">
-          {bars.map(b => <span key={b.label}>{b.label}</span>)}
-        </div>
-      </div>
+          <div className="h-3 rounded-full bg-muted overflow-hidden mb-1">
+            <motion.div
+              initial={{ width: 0 }} whileInView={{ width: `${(c.data.rate / max) * 100}%` }} viewport={{ once: true }}
+              transition={{ duration: 0.8, delay: 0.2 + i * 0.1 }}
+              className={`h-full rounded-full ${c.color === "sky" ? "bg-sky-500" : "bg-rose-400"}`}
+            />
+          </div>
+          <div className="flex justify-between text-xs text-muted-foreground mt-3">
+            <span>ناجح: <b className="text-emerald-600">{c.data.passed}</b></span>
+            <span>راسب: <b className="text-red-500">{c.data.failed}</b></span>
+            <span>معدل: <b>{c.avg?.toFixed(2) ?? c.data.avg?.toFixed(2) ?? "—"}</b></span>
+          </div>
+        </motion.div>
+      ))}
     </div>
   );
 }
 
-function OverviewSlide({ s }: { s: Stats }) {
-  const kpis = [
-    { icon: Users, value: s.total, label: "إجمالي التلاميذ", className: "bg-[#1f7a4a]" },
-    { icon: UserCheck, value: s.passed, label: "الناجحون", className: "bg-[#2d7d4d]" },
-    { icon: UserMinus, value: s.failed, label: "الراسبون", className: "bg-[#b9525b]" },
-    { icon: TrendingUp, value: `${s.rate.toFixed(1)}%`, label: "نسبة النجاح", className: "bg-[#3f7f6b]" },
-    { icon: Target, value: s.avg !== null ? s.avg.toFixed(2) : "—", label: "المعدل العام", className: "bg-[#6b5bcd]" },
-  ];
-  return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-        {kpis.map((k, i) => <Kpi key={k.label} {...k} i={i} />)}
-      </div>
-      <ResultsChart s={s} />
-    </div>
-  );
-}
+/* ───────── 3. حسب المستوى ───────── */
 
-function LevelSlide({ rows, t }: { rows: ResultRow[]; t: string }) {
+function LevelBars({ rows, t }: { rows: ResultRow[]; t: string }) {
   const data = LEVELS.map(l => ({ l, s: computeStats(rows.filter(r => r.student.niveau === l), t) })).filter(x => x.s.total > 0);
   return (
-    <div className="rounded-[2rem] border bg-card p-6 space-y-4">
+    <div className="rounded-2xl border bg-card p-5 shadow-sm space-y-3">
       {data.map(({ l, s }, i) => (
-        <div key={l} className="flex items-center gap-4">
+        <div key={l} className="flex items-center gap-3">
           <span className="w-28 font-bold text-sm">{l}</span>
-          <div className="flex-1 h-8 rounded-full bg-muted overflow-hidden">
-            <motion.div className="h-full bg-[#2d7d4d] flex items-center px-3 text-white text-xs font-bold"
-              initial={{ width: 0 }} animate={{ width: `${s.rate}%` }} transition={{ delay: i * 0.08, duration: 0.6 }}>
+          <div className="flex-1 h-7 rounded-full bg-muted overflow-hidden">
+            <motion.div className="h-full bg-emerald-600 flex items-center px-3 text-white text-xs font-bold"
+              initial={{ width: 0 }} whileInView={{ width: `${s.rate}%` }} viewport={{ once: true }}
+              transition={{ delay: i * 0.08, duration: 0.6 }}>
               {Math.round(s.rate)}%
             </motion.div>
           </div>
-          <span className="w-24 text-xs text-muted-foreground tabular-nums">{s.passed}/{s.total} · {s.avg?.toFixed(2)}</span>
+          <span className="w-28 text-xs text-muted-foreground tabular-nums">{s.passed}/{s.total} · {s.avg?.toFixed(2)}</span>
         </div>
       ))}
-      {data.length === 0 && <p className="text-center text-muted-foreground">لا توجد بيانات</p>}
+      {data.length === 0 && <p className="text-sm text-muted-foreground text-center py-4">لا توجد بيانات</p>}
     </div>
   );
 }
 
-function RankList({ s, limit }: { s: Stats; limit?: number }) {
-  const list = limit ? s.scored.slice(0, limit) : s.scored;
+/* ───────── 4. حسب الأفواج (class cards) ───────── */
+
+const BUCKET_COLORS = ["#10b981", "#34d399", "#f59e0b", "#fb923c", "#ef4444"];
+const BUCKET_LABELS = ["ممتاز", "جيد", "كافٍ", "مقبول", "ضعيف"];
+
+function ClassCouncilCard({ classKey, rows, trimestre, index }: {
+  classKey: string; rows: ResultRow[]; trimestre: string; index: number;
+}) {
+  const dashIdx = classKey.indexOf("-");
+  const niveau = classKey.slice(0, dashIdx);
+  const classe = classKey.slice(dashIdx + 1);
+  const s = computeStats(rows, trimestre);
+  const withAvg = s.scored;
+  const avg = s.avg;
+  const top = withAvg[0];
+  const bottom = withAvg[withAvg.length - 1];
+  const median = withAvg.length ? withAvg[Math.floor(withAvg.length / 2)]!.v : null;
+  const buckets = [0, 0, 0, 0, 0];
+  for (const { v } of withAvg) {
+    if (v >= 16) buckets[0]!++;
+    else if (v >= 14) buckets[1]!++;
+    else if (v >= 12) buckets[2]!++;
+    else if (v >= 10) buckets[3]!++;
+    else buckets[4]!++;
+  }
+
   return (
-    <div className="rounded-[2rem] border bg-card p-4 divide-y">
-      {list.map(({ r, v }, i) => (
-        <div key={r.student.id} className="flex items-center gap-3 py-2 px-2 text-sm">
-          <span className={`w-7 text-center font-extrabold tabular-nums ${i < 3 ? "text-amber-600" : "text-muted-foreground"}`}>{i + 1}</span>
-          <span className="flex-1 truncate">{r.student.nomPrenom}</span>
+    <motion.div
+      initial={{ opacity: 0, y: 20, scale: 0.96 }} whileInView={{ opacity: 1, y: 0, scale: 1 }} viewport={{ once: true }}
+      transition={{ delay: index * 0.06, duration: 0.4 }}
+      whileHover={{ y: -4, boxShadow: "0 8px 30px rgba(0,0,0,0.12)" }}
+      className="rounded-2xl border bg-card overflow-hidden shadow-sm"
+    >
+      <div className="bg-gradient-to-l from-violet-50 to-indigo-50 dark:from-violet-950/30 dark:to-indigo-950/20 px-5 py-4 border-b flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-violet-500 flex items-center justify-center shadow-md shadow-violet-200 dark:shadow-violet-900">
+            <ClipboardList className="w-5 h-5 text-white" />
+          </div>
+          <div>
+            <p className="font-bold text-foreground">قسم {classe}</p>
+            <p className="text-xs text-muted-foreground">{niveau}</p>
+          </div>
+        </div>
+        <motion.div
+          className={`text-2xl font-extrabold ${avg !== null && avg >= 10 ? "text-emerald-600 dark:text-emerald-400" : "text-red-500"}`}
+          initial={{ scale: 0.5, opacity: 0 }} whileInView={{ scale: 1, opacity: 1 }} viewport={{ once: true }}
+          transition={{ delay: index * 0.06 + 0.3, type: "spring", stiffness: 300 }}>
+          {avg !== null ? avg.toFixed(2) : "—"}
+        </motion.div>
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 divide-x rtl:divide-x-reverse divide-border">
+        {[
+          { icon: Users, label: "التلاميذ", value: rows.length, color: "text-blue-600" },
+          { icon: Award, label: "نسبة النجاح", value: `${Math.round(s.rate)}%`, color: s.rate >= 50 ? "text-emerald-600" : "text-red-500" },
+          { icon: TrendingUp, label: "الأفضل", value: top ? top.r.student.nomPrenom.split(" ")[0] : "—", color: "text-amber-600", sub: top?.v.toFixed(2) },
+          { icon: TrendingDown, label: "الأدنى", value: bottom && bottom !== top ? bottom.r.student.nomPrenom.split(" ")[0] : "—", color: "text-rose-600", sub: bottom !== top ? bottom?.v.toFixed(2) : undefined },
+        ].map((st, i) => (
+          <motion.div key={i} className="p-2.5 text-center"
+            initial={{ opacity: 0 }} whileInView={{ opacity: 1 }} viewport={{ once: true }} transition={{ delay: index * 0.06 + 0.4 + i * 0.05 }}>
+            <st.icon className={`w-4 h-4 mx-auto mb-0.5 ${st.color}`} />
+            <p className={`font-bold text-sm ${st.color} truncate`}>{st.value}</p>
+            <p className="text-[10px] text-muted-foreground">{st.label}{st.sub ? ` · ${st.sub}` : ""}</p>
+          </motion.div>
+        ))}
+      </div>
+
+      {withAvg.length > 0 && (
+        <div className="px-4 pt-2">
+          <div className="flex h-2 rounded-full overflow-hidden bg-muted">
+            {buckets.map((n, i) => n > 0 ? (
+              <motion.div key={i}
+                initial={{ width: 0 }} whileInView={{ width: `${(n / withAvg.length) * 100}%` }} viewport={{ once: true }}
+                transition={{ delay: index * 0.06 + 0.6 + i * 0.05, duration: 0.5 }}
+                style={{ background: BUCKET_COLORS[i] }} title={`${BUCKET_LABELS[i]}: ${n}`}
+              />
+            ) : null)}
+          </div>
+          <div className="flex justify-between mt-1 text-[9px] text-muted-foreground">
+            {BUCKET_LABELS.map((l, i) => <span key={l} className={i === 4 ? "text-red-500" : ""}>{l} {buckets[i]}</span>)}
+          </div>
+        </div>
+      )}
+
+      <div className="p-3 border-t max-h-64 overflow-y-auto">
+        <p className="text-[10px] font-bold text-muted-foreground mb-1.5 flex items-center gap-1">
+          <BarChart3 className="w-3 h-3" /> الترتيب حسب {trimestre === "annual" ? "المعدل السنوي" : `الفصل ${trimestre}`}
+          {median !== null && <span className="ms-auto">الوسيط: {median.toFixed(2)}</span>}
+        </p>
+        {withAvg.map(({ r, v }, i) => (
+          <div key={r.student.id} className="flex items-center gap-2 text-xs py-0.5 rounded px-1 hover:bg-muted/40">
+            <span className={`w-5 text-center tabular-nums font-bold text-[10px] ${i < 3 ? "text-amber-600" : "text-muted-foreground"}`}>{i + 1}</span>
+            <span className="flex-1 truncate">{r.student.nomPrenom}</span>
+            <span className="text-[10px] text-muted-foreground tabular-nums hidden sm:inline">
+              {r.t1Avg?.toFixed(1) ?? "—"}/{r.t2Avg?.toFixed(1) ?? "—"}/{r.t3Avg?.toFixed(1) ?? "—"}
+            </span>
+            <span className={`tabular-nums font-bold w-10 text-center ${v >= 10 ? "text-emerald-600" : "text-red-500"}`}>
+              {v.toFixed(2)}
+            </span>
+          </div>
+        ))}
+      </div>
+    </motion.div>
+  );
+}
+
+/* ───────── 5. توزيع الشهادات ───────── */
+
+function CertificatesDist({ rows, t }: { rows: ResultRow[]; t: string }) {
+  const s = computeStats(rows, t);
+  const buckets = [0, 0, 0, 0, 0];
+  for (const { v } of s.scored) {
+    if (v >= 16) buckets[0]!++;
+    else if (v >= 14) buckets[1]!++;
+    else if (v >= 12) buckets[2]!++;
+    else if (v >= 10) buckets[3]!++;
+    else buckets[4]!++;
+  }
+  const total = s.scored.length || 1;
+  return (
+    <div className="rounded-2xl border bg-card p-5 shadow-sm">
+      <h3 className="text-center text-lg font-bold mb-5 flex items-center justify-center gap-2">
+        <Award className="w-5 h-5 text-amber-500" /> توزيع الشهادات والمدائح
+      </h3>
+      <div className="space-y-3">
+        {BUCKET_LABELS.map((label, i) => {
+          const n = buckets[i]!;
+          const pct = (n / total) * 100;
+          return (
+            <div key={label} className="flex items-center gap-3">
+              <span className="w-16 text-xs font-bold">{label}</span>
+              <div className="flex-1 h-6 rounded-full bg-muted overflow-hidden">
+                <motion.div
+                  initial={{ width: 0 }} whileInView={{ width: `${pct}%` }} viewport={{ once: true }}
+                  transition={{ duration: 0.7, delay: i * 0.08 }}
+                  className="h-full rounded-full flex items-center justify-end pr-2"
+                  style={{ background: BUCKET_COLORS[i] }}
+                >
+                  {pct > 12 && <span className="text-[10px] text-white font-bold">{n}</span>}
+                </motion.div>
+              </div>
+              <span className="w-20 text-xs text-muted-foreground tabular-nums text-left">{n} · {pct.toFixed(0)}%</span>
+            </div>
+          );
+        })}
+      </div>
+      <p className="text-[10px] text-muted-foreground text-center mt-4">ممتاز ≥16 · جيد ≥14 · كافٍ ≥12 · مقبول ≥10 · ضعيف &lt;10</p>
+    </div>
+  );
+}
+
+/* ───────── 6. نتائج المواد ───────── */
+
+function SubjectsChart({ stats }: { stats: StatsResp | null }) {
+  const subs = (stats?.gradesBySubject ?? []).filter(s => s.average > 0).sort((a, b) => b.average - a.average);
+  if (!subs.length) return null;
+  const max = Math.max(...subs.map(s => s.average), 1);
+  return (
+    <div className="rounded-2xl border bg-card p-5 shadow-sm">
+      <h3 className="text-center text-lg font-bold mb-5 flex items-center justify-center gap-2">
+        <BookOpen className="w-5 h-5 text-emerald-600" /> نتائج المواد — متوسط الدرجات
+      </h3>
+      <div className="space-y-2 max-h-96 overflow-y-auto pe-1">
+        {subs.map((s, i) => (
+          <div key={s.subject} className="flex items-center gap-3">
+            <span className="w-36 truncate text-xs font-medium" title={s.subject}>{s.subject}</span>
+            <div className="flex-1 h-5 rounded-full bg-muted overflow-hidden">
+              <motion.div
+                initial={{ width: 0 }} whileInView={{ width: `${(s.average / max) * 100}%` }} viewport={{ once: true }}
+                transition={{ duration: 0.6, delay: i * 0.04 }}
+                className={`h-full rounded-full ${s.average >= 10 ? "bg-emerald-500" : "bg-red-400"}`}
+              />
+            </div>
+            <span className={`w-14 text-xs font-bold tabular-nums text-left ${s.average >= 10 ? "text-emerald-600" : "text-red-500"}`}>
+              {s.average.toFixed(2)}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ───────── 7. المتفوقين ───────── */
+
+function HonorsList({ s }: { s: Stats }) {
+  return (
+    <div className="rounded-2xl border bg-card p-3 shadow-sm divide-y">
+      {s.scored.slice(0, 10).map(({ r, v }, i) => (
+        <motion.div key={r.student.id}
+          initial={{ opacity: 0, x: -12 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }}
+          transition={{ delay: i * 0.05 }}
+          className="flex items-center gap-3 py-2 px-1 text-sm hover:bg-muted/40 rounded">
+          <span className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold ${i < 3 ? "bg-amber-100 text-amber-600" : "bg-muted text-muted-foreground"}`}>
+            {i + 1}
+          </span>
+          <span className="flex-1 truncate font-medium">{r.student.nomPrenom}</span>
           <span className="text-xs text-muted-foreground">{r.student.niveau} · {r.student.classe}</span>
           <span className={`w-14 text-center font-bold tabular-nums ${v >= 10 ? "text-emerald-600" : "text-red-500"}`}>{v.toFixed(2)}</span>
-        </div>
+        </motion.div>
       ))}
+      {s.scored.length === 0 && <p className="text-sm text-muted-foreground text-center py-6">لا توجد درجات بعد</p>}
     </div>
   );
 }
 
-/* ───────────── Page ───────────── */
+/* ───────── 8. قائمة التلاميذ ───────── */
 
-const TABS = [
-  { id: "overview", label: "نظرة عامة", title: "نظرة عامة على النتائج", icon: LayoutGrid, tone: "bg-[#2f6fcb] text-white border-transparent" },
-  { id: "level", label: "حسب المستوى", title: "النتائج حسب المستوى", icon: Layers, tone: "bg-emerald-50 text-emerald-800 border-emerald-200" },
-  { id: "honors", label: "المتفوقون", title: "قائمة المتفوقين", icon: Trophy, tone: "bg-emerald-50 text-emerald-800 border-emerald-200" },
-  { id: "students", label: "قائمة التلاميذ", title: "قائمة التلاميذ", icon: ListChecks, tone: "bg-stone-50 text-stone-700 border-stone-200" },
-] as const;
+function StudentRoster({ rows, t }: { rows: ResultRow[]; t: string }) {
+  const [sortKey, setSortKey] = useState<"avg" | "name">("avg");
+  const [sortDir, setSortDir] = useState<-1 | 1>(-1);
+  const data = useMemo(() => {
+    const arr = rows.map(r => ({ r, v: periodAvg(r, t) }));
+    arr.sort((a, b) => {
+      if (sortKey === "name") return sortDir * a.r.student.nomPrenom.localeCompare(b.r.student.nomPrenom, "ar");
+      return sortDir * (((a.v ?? -1) - (b.v ?? -1)));
+    });
+    return arr;
+  }, [rows, t, sortKey, sortDir]);
+
+  const toggle = (k: "avg" | "name") => {
+    if (sortKey === k) setSortDir(d => (d === -1 ? 1 : -1));
+    else { setSortKey(k); setSortDir(k === "avg" ? -1 : 1); }
+  };
+
+  return (
+    <div className="rounded-2xl border bg-card shadow-sm overflow-hidden">
+      <div className="overflow-x-auto max-h-[32rem] overflow-y-auto">
+        <table className="w-full text-sm">
+          <thead className="sticky top-0 bg-muted/80 backdrop-blur z-10">
+            <tr className="text-xs text-muted-foreground">
+              <th className="px-4 py-2.5 text-right font-bold">#</th>
+              <th className="px-4 py-2.5 text-right font-bold cursor-pointer select-none" onClick={() => toggle("name")}>
+                التلميذ {sortKey === "name" && (sortDir === -1 ? "↓" : "↑")}
+              </th>
+              <th className="px-4 py-2.5 text-center font-bold">المستوى</th>
+              <th className="px-4 py-2.5 text-center font-bold">القسم</th>
+              <th className="px-4 py-2.5 text-center font-bold">ف1</th>
+              <th className="px-4 py-2.5 text-center font-bold">ف2</th>
+              <th className="px-4 py-2.5 text-center font-bold">ف3</th>
+              <th className="px-4 py-2.5 text-center font-bold cursor-pointer select-none" onClick={() => toggle("avg")}>
+                {TRIM_LABEL[t]} {sortKey === "avg" && (sortDir === -1 ? "↓" : "↑")}
+              </th>
+              <th className="px-4 py-2.5 text-center font-bold">النتيجة</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {data.map(({ r, v }, i) => (
+              <tr key={r.student.id} className="hover:bg-muted/30 transition-colors">
+                <td className="px-4 py-2 text-muted-foreground tabular-nums text-xs">{i + 1}</td>
+                <td className="px-4 py-2 font-medium">{r.student.nomPrenom}</td>
+                <td className="px-4 py-2 text-center text-xs">{r.student.niveau}</td>
+                <td className="px-4 py-2 text-center text-xs">{r.student.classe}</td>
+                <td className="px-4 py-2 text-center tabular-nums text-xs">{r.t1Avg?.toFixed(2) ?? "—"}</td>
+                <td className="px-4 py-2 text-center tabular-nums text-xs">{r.t2Avg?.toFixed(2) ?? "—"}</td>
+                <td className="px-4 py-2 text-center tabular-nums text-xs">{r.t3Avg?.toFixed(2) ?? "—"}</td>
+                <td className={`px-4 py-2 text-center font-bold tabular-nums ${v !== null && v >= 10 ? "text-emerald-600" : v !== null ? "text-red-500" : "text-muted-foreground"}`}>
+                  {v !== null ? v.toFixed(2) : "—"}
+                </td>
+                <td className="px-4 py-2 text-center">
+                  {v !== null && (
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${v >= 10 ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-600"}`}>
+                      {v >= 10 ? "ناجح" : "راسب"}
+                    </span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-[10px] text-muted-foreground text-center py-2 border-t">{data.length} تلميذاً · اضغط على «التلميذ» أو المعدل للفرز</p>
+    </div>
+  );
+}
+
+/* ───────── Page ───────── */
 
 export default function CouncilsPage() {
   const [results, setResults] = useState<ResultRow[]>([]);
-  const [niveau, setNiveau] = useState("");
-  const [classe, setClasse] = useState("");
-  const [trimestre, setTrimestre] = useState("1");
-  const [annee, setAnnee] = useState("2026-2027");
-  const [tab, setTab] = useState(0);
+  const [statsResp, setStatsResp] = useState<StatsResp | null>(null);
+  const [niveau, setNiveau] = useState<string>("");
+  const [classe, setClasse] = useState<string>("");
+  const [trimestre, setTrimestre] = useState<string>("annual");
+  const [annee, setAnnee] = useState<string>("2026-2027");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     fetch(`${BASE}api/school`, { credentials: "include" })
-      .then(r => (r.ok ? r.json() : null))
+      .then(r => r.ok ? r.json() : null)
       .then(d => { if (d?.annee) setAnnee(d.annee); })
       .catch(() => {});
   }, []);
@@ -192,119 +490,154 @@ export default function CouncilsPage() {
     try {
       const p = new URLSearchParams({ annee });
       if (niveau) p.set("niveau", niveau);
-      const res = await fetch(`${BASE}api/results?${p}`, { credentials: "include" });
-      if (res.ok) setResults(await res.json());
+      const [r1, r2] = await Promise.all([
+        fetch(`${BASE}api/results?${p}`, { credentials: "include" }),
+        fetch(`${BASE}api/stats?${p}`, { credentials: "include" }),
+      ]);
+      if (r1.ok) setResults(await r1.json());
+      if (r2.ok) setStatsResp(await r2.json());
     } finally { setLoading(false); }
   }, [niveau, annee]);
-  useEffect(() => { void fetchData(); }, [fetchData]);
 
-  const classes = useMemo(
+  useEffect(() => { fetchData(); }, [fetchData]);
+
+  const downloadPptx = async () => {
+    try {
+      const p = new URLSearchParams({ annee, trimestre });
+      if (niveau) p.set("niveau", niveau);
+      if (classe) p.set("classe", classe);
+      const res = await fetch(`${BASE}api/stats/pptx?${p}`, { credentials: "include" });
+      if (!res.ok) throw new Error();
+      const blob = await res.blob();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `councils-${annee}.pptx`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    } catch { /* silent */ }
+  };
+
+  const classOptions = useMemo(
     () => [...new Set(results.map(r => r.student.classe))].sort((a, b) => a.localeCompare(b, "ar", { numeric: true })),
     [results],
   );
   const rows = useMemo(() => (classe ? results.filter(r => r.student.classe === classe) : results), [results, classe]);
   const stats = useMemo(() => computeStats(rows, trimestre), [rows, trimestre]);
+  const groups = useMemo(() => {
+    const map: Record<string, ResultRow[]> = {};
+    for (const r of rows) {
+      const key = `${r.student.niveau}-${r.student.classe}`;
+      (map[key] ??= []).push(r);
+    }
+    const levelOrder = new Map(LEVELS.map((l, i) => [l, i]));
+    return Object.entries(map).sort(([a], [b]) => {
+      const ia = a.indexOf("-"), ib = b.indexOf("-");
+      const dl = (levelOrder.get(a.slice(0, ia)) ?? 99) - (levelOrder.get(b.slice(0, ib)) ?? 99);
+      if (dl !== 0) return dl;
+      return a.slice(ia + 1).localeCompare(b.slice(ib + 1), "ar", { numeric: true });
+    });
+  }, [rows]);
 
-  const downloadPptx = async () => {
-    const p = new URLSearchParams({ annee, trimestre });
-    if (niveau) p.set("niveau", niveau);
-    if (classe) p.set("classe", classe);
-    const res = await fetch(`${BASE}api/stats/pptx?${p}`, { credentials: "include" });
-    if (!res.ok) return;
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(await res.blob());
-    a.download = `stats-${annee}.pptx`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
-
-  const cur = TABS[tab]!;
-  const sel = "h-10 rounded-full bg-card text-sm";
+  const curStats = computeStats(rows, trimestre);
 
   return (
-    <div className="min-h-screen bg-[#fbfaf5]">
-      {/* Top bar: filters */}
-      <div className="no-print flex flex-wrap items-center justify-between gap-3 px-6 py-3 border-b bg-white/70 backdrop-blur">
-        <div>
-          <h1 className="text-xl font-extrabold">مجالس الأقسام</h1>
-          <p className="text-xs text-muted-foreground">عرض تحليلي للنتائج</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Calendar className="w-4 h-4 text-muted-foreground" />
-          <span className={`${sel} px-4 inline-flex items-center border`}>{annee}</span>
+    <motion.div
+      initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+      transition={{ duration: 0.35 }}
+      className="p-6 space-y-6 max-w-7xl mx-auto"
+    >
+      {/* Header + filters */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }}>
+          <h1 className="text-2xl font-bold flex items-center gap-2">
+            <ClipboardList className="w-6 h-6 text-violet-500" />
+            مجالس الأقسام
+          </h1>
+          <p className="text-sm text-muted-foreground mt-0.5">عرض تحليلي شامل للنتائج · {annee}</p>
+        </motion.div>
+        <div className="flex gap-2 flex-wrap no-print">
           <Select value={trimestre} onValueChange={setTrimestre}>
-            <SelectTrigger className={`${sel} w-36 border-emerald-400`}><SelectValue /></SelectTrigger>
+            <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
             <SelectContent>
               {Object.entries(TRIM_LABEL).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
             </SelectContent>
           </Select>
-          <Layers className="w-4 h-4 text-muted-foreground" />
           <Select value={niveau || "__all__"} onValueChange={v => { setNiveau(v === "__all__" ? "" : v); setClasse(""); }}>
-            <SelectTrigger className={`${sel} w-36`}><SelectValue /></SelectTrigger>
+            <SelectTrigger className="w-36"><SelectValue placeholder="كل المستويات" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="__all__">كل المستويات</SelectItem>
               {LEVELS.map(l => <SelectItem key={l} value={l}>{l}</SelectItem>)}
             </SelectContent>
           </Select>
-          <Users className="w-4 h-4 text-muted-foreground" />
           <Select value={classe || "__all__"} onValueChange={v => setClasse(v === "__all__" ? "" : v)}>
-            <SelectTrigger className={`${sel} w-32`}><SelectValue /></SelectTrigger>
+            <SelectTrigger className="w-36"><SelectValue placeholder="كل الأفواج" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="__all__">كل الأفواج</SelectItem>
-              {classes.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+              {classOptions.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
             </SelectContent>
           </Select>
-        </div>
-      </div>
-
-      {/* Tab pills + prev/next (RTL: previous on the right) */}
-      <div className="no-print flex flex-wrap items-center gap-2 px-6 py-3 border-b bg-white/50">
-        <Button className="rounded-full bg-[#1d7a4f] hover:bg-[#186a43] text-white gap-1 h-10 px-5"
-          disabled={tab === 0} onClick={() => setTab(t => Math.max(0, t - 1))}>
-          السابق <ChevronRight className="w-4 h-4" />
-        </Button>
-        {TABS.map((t, i) => (
-          <button key={t.id} onClick={() => setTab(i)}
-            className={`h-10 px-4 rounded-full border text-sm font-semibold inline-flex items-center gap-2 transition
-              ${t.tone} ${i === tab ? "ring-2 ring-offset-1 ring-emerald-400" : "opacity-80 hover:opacity-100"}`}>
-            {t.label} <t.icon className="w-4 h-4" />
-          </button>
-        ))}
-        <Button className="rounded-full bg-gradient-to-l from-[#b0424d] to-[#6b5bcd] text-white gap-1 h-10 px-5 ms-auto"
-          disabled={tab === TABS.length - 1} onClick={() => setTab(t => Math.min(TABS.length - 1, t + 1))}>
-          <ChevronLeft className="w-4 h-4" /> التالي
-        </Button>
-      </div>
-
-      {/* Slide */}
-      <div className="max-w-6xl mx-auto px-6 py-8 space-y-6">
-        <div className="text-center">
-          <h2 className="text-3xl font-extrabold">{cur.title}</h2>
-          <p className="text-muted-foreground mt-1">{TRIM_LABEL[trimestre]} ▪ {classe ? `${niveau || ""} ${classe}` : niveau || "كل المستويات"}</p>
-        </div>
-
-        <div className="flex gap-2 no-print">
-          <Button size="sm" variant="outline" className="gap-1.5 h-8 text-xs" onClick={() => window.print()}>
-            <Printer className="w-3.5 h-3.5" /> طباعة
+          <Button variant="outline" size="sm" onClick={() => window.print()}>
+            <Printer className="w-4 h-4 ms-1" /> طباعة
           </Button>
-          <Button size="sm" variant="outline" className="gap-1.5 h-8 text-xs" onClick={() => void downloadPptx()}>
-            <Presentation className="w-3.5 h-3.5" /> PowerPoint
+          <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700" onClick={downloadPptx}>
+            <FileBarChart className="w-4 h-4 ms-1" /> PowerPoint
           </Button>
         </div>
-
-        <AnimatePresence mode="wait">
-          <motion.div key={loading ? "loading" : cur.id} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-            {loading ? (
-              <div className="h-64 rounded-3xl bg-muted animate-pulse" />
-            ) : stats.total === 0 ? (
-              <div className="rounded-3xl border border-dashed p-16 text-center text-muted-foreground">لا توجد نتائج</div>
-            ) : cur.id === "overview" ? <OverviewSlide s={stats} />
-              : cur.id === "level" ? <LevelSlide rows={rows} t={trimestre} />
-              : cur.id === "honors" ? <RankList s={stats} limit={10} />
-              : <RankList s={stats} />}
-          </motion.div>
-        </AnimatePresence>
       </div>
-    </div>
+
+      {loading ? (
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="h-32 rounded-2xl bg-muted animate-pulse" />
+          ))}
+        </div>
+      ) : (
+        <>
+          {/* 1 — نظرة عامة */}
+          <OverviewKpis rows={rows} t={trimestre} />
+
+          {/* 2+3 — الجنس والمستوى */}
+          <div className="grid lg:grid-cols-2 gap-6">
+            <Section icon={Users} title="حسب الجنس" subtitle="مقارنة بين الذكور والإناث">
+              <GenderSection rows={rows} t={trimestre} stats={statsResp} />
+            </Section>
+            <Section icon={Layers} title="حسب المستوى" subtitle="نسبة النجاح لكل مستوى">
+              <LevelBars rows={rows} t={trimestre} />
+            </Section>
+          </div>
+
+          {/* 4 — الأقسام */}
+          <Section icon={LayoutGrid} title="حسب الأفواج" subtitle={`${groups.length} قسماً — اضغط على أي قسم لعرض الترتيب`}>
+            <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
+              {groups.map(([key, classRows], i) => (
+                <ClassCouncilCard key={key} classKey={key} rows={classRows} trimestre={trimestre} index={i} />
+              ))}
+            </div>
+          </Section>
+
+          {/* 5+6 — الشهادات والمواد */}
+          <div className="grid lg:grid-cols-2 gap-6">
+            <Section icon={GraduationCap} title="توزيع الشهادات" subtitle="توزيع المعدلات على فئات الشهادات">
+              <CertificatesDist rows={rows} t={trimestre} />
+            </Section>
+            <Section icon={BookOpen} title="نتائج المواد" subtitle="متوسط كل مادة على مستوى المؤسسة">
+              <SubjectsChart stats={statsResp} />
+            </Section>
+          </div>
+
+          {/* 7+8 — المتفوقون وقائمة التلاميذ */}
+          <div className="grid lg:grid-cols-3 gap-6">
+            <Section icon={Trophy} title="المتفوقون" subtitle="أعلى 10 معدلات">
+              <HonorsList s={curStats} />
+            </Section>
+            <div className="lg:col-span-2">
+              <Section icon={Users} title="قائمة التلاميذ" subtitle="جميع التلاميذ مع معدلات الفصول">
+                <StudentRoster rows={rows} t={trimestre} />
+              </Section>
+            </div>
+          </div>
+        </>
+      )}
+    </motion.div>
   );
 }
