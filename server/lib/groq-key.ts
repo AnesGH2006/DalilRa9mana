@@ -32,7 +32,9 @@ export function decryptGroqKey(value: string): string {
 
 export async function getUserGroqKey(userId: string): Promise<string | null> {
   const [user] = await db.select({ groqApiKey: usersTable.groqApiKey }).from(usersTable).where(eq(usersTable.id, userId));
-  return user?.groqApiKey ? decryptGroqKey(user.groqApiKey) : null;
+  if (user?.groqApiKey) return decryptGroqKey(user.groqApiKey);
+  // Platform fallback — every account works out of the box
+  return process.env.GROQ_API_KEY?.trim() || null;
 }
 
 export function encryptGeminiKey(value: string): string {
@@ -45,5 +47,7 @@ export function decryptGeminiKey(value: string): string {
 
 export async function getUserGeminiKey(userId: string): Promise<string | null> {
   const [user] = await db.select({ geminiApiKey: usersTable.geminiApiKey }).from(usersTable).where(eq(usersTable.id, userId));
-  return user?.geminiApiKey ? decryptGeminiKey(user.geminiApiKey) : null;
+  if (user?.geminiApiKey) return decryptGeminiKey(user.geminiApiKey);
+  // Platform fallback — GEMINI_API_KEY env is already used by visionOcrService
+  return process.env.GEMINI_API_KEY?.trim() || null;
 }

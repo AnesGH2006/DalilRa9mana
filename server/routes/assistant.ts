@@ -82,8 +82,10 @@ router.get("/assistant/settings", async (req, res) => {
     .from(usersTable)
     .where(eq(usersTable.id, req.user.id));
   res.json({
-    hasGroqApiKey: Boolean(user?.groqApiKey),
-    hasGeminiApiKey: Boolean(user?.geminiApiKey),
+    hasGroqApiKey: Boolean(user?.groqApiKey || process.env.GROQ_API_KEY?.trim()),
+    hasGeminiApiKey: Boolean(user?.geminiApiKey || process.env.GEMINI_API_KEY?.trim()),
+    groqKeySource: user?.groqApiKey ? "personal" : process.env.GROQ_API_KEY?.trim() ? "platform" : "none",
+    geminiKeySource: user?.geminiApiKey ? "personal" : process.env.GEMINI_API_KEY?.trim() ? "platform" : "none",
   });
 });
 

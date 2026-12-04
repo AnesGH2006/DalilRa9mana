@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { School, User, Save, KeyRound, Sparkles, ArrowLeftRight, DatabaseBackup, Download } from "lucide-react";
+import { School, User, Save, KeyRound, Sparkles, ArrowLeftRight, DatabaseBackup, Download, ChevronDown, ExternalLink } from "lucide-react";
 import { ReviewForm } from "@/components/review-form";
 import { useSchoolStage } from "@/hooks/use-school-stage";
 import { SCHOOL_STAGE } from "@/lib/deployment";
@@ -62,13 +62,16 @@ export default function Settings() {
 
   const [groqKey, setGroqKey] = useState("");
   const [hasGroqKey, setHasGroqKey] = useState(false);
+  const [groqSource, setGroqSource] = useState<"personal" | "platform" | "none">("none");
   const [savingGroqKey, setSavingGroqKey] = useState(false);
 
   const [geminiKey, setGeminiKey] = useState("");
   const [hasGeminiKey, setHasGeminiKey] = useState(false);
+  const [geminiSource, setGeminiSource] = useState<"personal" | "platform" | "none">("none");
   const [savingGeminiKey, setSavingGeminiKey] = useState(false);
   const [geminiModel, setGeminiModel] = useState(DEFAULT_GEMINI_OCR_MODEL);
   const [savingGeminiModel, setSavingGeminiModel] = useState(false);
+  const [showKeyGuide, setShowKeyGuide] = useState(false);
 
   const [form, setForm] = useState({ nom: "", wilaya: "", commune: "", annee: "2026-2027", directeur: "", phone: "", supportPhone: "" });
 
@@ -124,6 +127,8 @@ export default function Settings() {
         if (data) {
           setHasGroqKey(Boolean(data.hasGroqApiKey));
           setHasGeminiKey(Boolean(data.hasGeminiApiKey));
+          if (data.groqKeySource) setGroqSource(data.groqKeySource);
+          if (data.geminiKeySource) setGeminiSource(data.geminiKeySource);
         }
       });
     fetch(`${BASE}api/assistant/gemini-model`, { credentials: "include" })
@@ -243,10 +248,20 @@ export default function Settings() {
             <CardHeader className="pb-4">
               <CardTitle className="flex items-center gap-2 text-base">
                 <KeyRound className="w-5 h-5" /> مفتاح Groq
+                {groqSource === "platform" && (
+                  <span className="ms-auto text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">مفعّل تلقائياً</span>
+                )}
+                {groqSource === "personal" && (
+                  <span className="ms-auto text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">مفتاحك الخاص</span>
+                )}
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <p className="text-xs text-muted-foreground">من console.groq.com. يُحفظ مشفراً ولا يظهر لأي مستخدم آخر.</p>
+              <p className="text-xs text-muted-foreground">
+                {groqSource === "platform"
+                  ? "يعمل الآن بمفتاح المنصة — أضف مفتاحك الخاص من console.groq.com لتستخدم حصتك المستقلة."
+                  : "من console.groq.com. يُحفظ مشفراً ولا يظهر لأي مستخدم آخر."}
+              </p>
               <Label htmlFor="groq-api-key">مفتاح Groq {hasGroqKey ? "(محفوظ — أدخل مفتاحاً جديداً لتغييره)" : ""}</Label>
               <Input id="groq-api-key" type="password" autoComplete="off" placeholder="gsk_..." value={groqKey} onChange={e => setGroqKey(e.target.value)} dir="ltr" />
               <Button onClick={saveGroqKey} disabled={savingGroqKey || !groqKey.trim()} className="gap-2 w-full">
@@ -260,10 +275,20 @@ export default function Settings() {
             <CardHeader className="pb-4">
               <CardTitle className="flex items-center gap-2 text-base">
                 <Sparkles className="w-5 h-5" /> مفتاح Gemini
+                {geminiSource === "platform" && (
+                  <span className="ms-auto text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">مفعّل تلقائياً</span>
+                )}
+                {geminiSource === "personal" && (
+                  <span className="ms-auto text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">مفتاحك الخاص</span>
+                )}
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <p className="text-xs text-muted-foreground">من aistudio.google.com. يُستخدم لتحسين دقة استخراج البيانات بالـ OCR.</p>
+              <p className="text-xs text-muted-foreground">
+                {geminiSource === "platform"
+                  ? "يعمل الآن بمفتاح المنصة — أضف مفتاحك الخاص من Google AI Studio لتستخدم حصتك المستقلة."
+                  : "من aistudio.google.com. يُستخدم لتحسين دقة استخراج البيانات بالـ OCR."}
+              </p>
               <Label htmlFor="gemini-api-key">مفتاح Gemini {hasGeminiKey ? "(محفوظ — أدخل مفتاحاً جديداً لتغييره)" : ""}</Label>
               <Input id="gemini-api-key" type="password" autoComplete="off" placeholder="AIza..." value={geminiKey} onChange={e => setGeminiKey(e.target.value)} dir="ltr" />
               <Button onClick={saveGeminiKey} disabled={savingGeminiKey || !geminiKey.trim()} className="gap-2 w-full">
@@ -298,6 +323,50 @@ export default function Settings() {
             </CardContent>
           </Card>
         </div>
+      )}
+
+      {canManageKeys && (
+        <Card className="shadow-sm">
+          <button
+            type="button"
+            onClick={() => setShowKeyGuide(v => !v)}
+            className="w-full flex items-center justify-between px-6 py-4 text-start"
+          >
+            <span className="font-bold text-sm flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-violet-500" /> كيف أحصل على مفاتيح API الخاصة بي؟
+            </span>
+            <ChevronDown className={`w-4 h-4 text-muted-foreground transition-transform ${showKeyGuide ? "rotate-180" : ""}`} />
+          </button>
+          {showKeyGuide && (
+            <CardContent className="pt-0 space-y-5 text-sm">
+              <div className="rounded-xl border p-4 space-y-2">
+                <p className="font-bold text-emerald-700 flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4" /> مفتاح Gemini (للاستخدام المستقل)
+                </p>
+                <ol className="list-decimal ps-5 space-y-1.5 text-xs text-muted-foreground">
+                  <li>افتح <a href="https://aistudio.google.com" target="_blank" rel="noreferrer" className="text-blue-600 underline inline-flex items-center gap-0.5">aistudio.google.com <ExternalLink className="w-3 h-3" /></a> — سجّل دخولك بحساب Google (أنشئ حساب Gmail مجاناً إن لم يكن لديك).</li>
+                  <li>اضغط على <b>Get API key</b> في القائمة ثم <b>Create API key</b>.</li>
+                  <li>اختر مشروع Google Cloud أو اتركه الافتراضي.</li>
+                  <li>انسخ المفتاح (يبدأ بـ <code dir="ltr">AIza...</code>) والصقه في حقل «مفتاح Gemini» أعلاه.</li>
+                </ol>
+                <p className="text-[10px] text-muted-foreground">مجاني — الحد اليومي ~1500 طلب للمشاريع الجديدة. يُستخدم لقراءة صور كشوف الدرجات (OCR).</p>
+              </div>
+              <div className="rounded-xl border p-4 space-y-2">
+                <p className="font-bold text-sky-700 flex items-center gap-1.5">
+                  <KeyRound className="w-4 h-4" /> مفتاح Groq (للمساعد الذكي)</p>
+                <ol className="list-decimal ps-5 space-y-1.5 text-xs text-muted-foreground">
+                  <li>افتح <a href="https://console.groq.com" target="_blank" rel="noreferrer" className="text-blue-600 underline inline-flex items-center gap-0.5">console.groq.com <ExternalLink className="w-3 h-3" /></a> وسجّل الدخول (Google أو email).</li>
+                  <li>من القائمة اختر <b>API Keys</b> ثم <b>Create API Key</b>.</li>
+                  <li>انسخ المفتاح (يبدأ بـ <code dir="ltr">gsk_...</code>) والصقه في حقل «مفتاح Groq» أعلاه.</li>
+                </ol>
+                <p className="text-[10px] text-muted-foreground">مجاني بسخاء — مستخدم في مساعد الدروس الذكي والدردشة.</p>
+              </div>
+              <p className="text-[10px] text-muted-foreground border-t pt-3">
+                ملاحظة: حسابك الجديد يعمل فوراً بمفاتيح المنصة (شارة «مفعّل تلقائياً») — المفاتيح الخاصة اختيارية وتعطيك حصة مستقلة عن باقي المستخدمين.
+              </p>
+            </CardContent>
+          )}
+        </Card>
       )}
 
       {/* Backup card — school owners only */}
