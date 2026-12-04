@@ -938,16 +938,17 @@ function TopNav() {
               <motion.button
                 key={section.id}
                 onClick={() => setOpenSection(isOpen ? null : section.id)}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-all shrink-0 ${
+                title={t(section.labelKey)}
+                className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-all shrink-0 ${
                   isOpen || hasActive
                     ? "bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300"
                     : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
                 }`}
                 whileTap={{ scale: 0.96 }}
               >
-                <section.icon className={`w-3.5 h-3.5 ${hasActive || isOpen ? section.color : ""}`} />
-                {t(section.labelKey)}
-                <motion.div animate={{ rotate: isOpen ? 180 : 0 }} transition={{ duration: 0.2 }}>
+                <section.icon className={`w-4 h-4 ${hasActive || isOpen ? section.color : ""}`} />
+                <span className="hidden xl:inline">{t(section.labelKey)}</span>
+                <motion.div animate={{ rotate: isOpen ? 180 : 0 }} transition={{ duration: 0.2 }} className="hidden xl:block">
                   <ChevronDown className="w-3 h-3 opacity-60" />
                 </motion.div>
               </motion.button>
