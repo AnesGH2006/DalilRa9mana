@@ -129,10 +129,9 @@ router.get("/assistant/gemini-model", async (req, res): Promise<void> => {
   res.json({ model: await getGeminiOcrModel(), models: GEMINI_OCR_MODELS });
 });
 
-// PUT /api/assistant/gemini-model — admin only; { model: "<id>" }.
+// PUT /api/assistant/gemini-model — any authenticated user; { model: "<id>" }.
 router.put("/assistant/gemini-model", async (req, res): Promise<void> => {
   if (!req.isAuthenticated() || !req.user) { res.status(401).json({ error: "غير مصرح" }); return; }
-  if (req.user.role !== "admin") { res.status(403).json({ error: "تغيير نموذج OCR متاح للمشرف فقط" }); return; }
   const model = String(req.body?.model ?? "");
   if (!isGeminiOcrModel(model)) { res.status(400).json({ error: "نموذج غير معروف" }); return; }
   await setSiteSetting(GEMINI_OCR_MODEL_KEY, model);

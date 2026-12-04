@@ -299,7 +299,7 @@ export default function Settings() {
                 <Select
                   value={geminiModel}
                   onValueChange={v => { void saveGeminiModel(v); }}
-                  disabled={savingGeminiModel || user?.role !== "admin"}
+                  disabled={savingGeminiModel}
                 >
                   <SelectTrigger className="h-9 text-xs">
                     <SelectValue />
@@ -315,9 +315,7 @@ export default function Settings() {
                     ))}
                   </SelectContent>
                 </Select>
-                {user?.role !== "admin" && (
-                  <p className="text-[10px] text-muted-foreground">تغيير النموذج متاح للمشرف فقط — يُطبَّق على كل المستخدمين.</p>
-                )}
+                <p className="text-[10px] text-muted-foreground">يُطبَّق على كل المستخدمين — آخر تغيير يسود.</p>
                 {savingGeminiModel && <p className="text-[10px] text-muted-foreground">جارٍ الحفظ…</p>}
               </div>
             </CardContent>
