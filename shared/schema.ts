@@ -116,6 +116,8 @@ export const studentsTable = pgTable("students", {
   parentPhone: varchar("parent_phone", { length: 30 }),
   /** Hashed token embedded in printable student QR cards */
   qrToken: varchar("qr_token", { length: 64 }),
+  /** Teacher behavior/academic notes (record journal) */
+  notes: text("notes").notNull().default(""),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -775,3 +777,47 @@ export const dataBackupsTable = pgTable("data_backups", {
 ]);
 
 export type DataBackup = typeof dataBackupsTable.$inferSelect;
+
+/**
+ * School announcements / bulletin board — posted by owner or staff,
+ * visible to everyone in the school (and parents via notifications).
+ */
+export const announcementsTable = pgTable("announcements", {
+  id: varchar("id", { length: 64 }).primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => usersTable.id, { onDelete: "cascade" }),
+  title: varchar("title", { length: 255 }).notNull(),
+  body: text("body").notNull().default(""),
+  /** pinned | normal | urgent */
+  priority: varchar("priority", { length: 20 }).notNull().default("normal"),
+  /** Optional audience filter: all | students | parents | staff */
+  audience: varchar("audience", { length: 20 }).notNull().default("all"),
+  authorId: varchar("author_id").references(() => usersTable.id, { onDelete: "set null" }),
+  authorName: varchar("author_name", { length: 255 }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+}, (table) => [
+  index("IDX_announcements_user_created").on(table.userId, table.createdAt),
+]);
+
+export type Announcement = typeof announcementsTable.$inferSelect;
+export type InsertAnnouncement = typeof announcementsTable.$inferInsert;
+
+/**
+ * Daily staff attendance — owner marks which members were present.
+ */
+export const staffAttendanceTable = pgTable("staff_attendance", {
+  id: varchar("id", { length: 64 }).primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => usersTable.id, { onDelete: "cascade" }),
+  memberId: varchar("member_id").notNull(),
+  memberName: varchar("member_name", { length: 255 }).notNull(),
+  memberRole: varchar("member_role", { length: 40 }).notNull().default("teacher"),
+  date: varchar("date", { length: 10 }).notNull(),
+  status: varchar("status", { length: 20 }).notNull().default("present"), // present | absent | late
+  note: varchar("note", { length: 255 }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("IDX_staff_attendance_user_date").on(table.userId, table.date),
+]);
+
+export type StaffAttendance = typeof staffAttendanceTable.$inferSelect;
+export type InsertStaffAttendance = typeof staffAttendanceTable.$inferInsert;

@@ -11,7 +11,7 @@ import {
   User, BarChart2, CalendarOff, UserCheck, RefreshCw, AlertCircle,
   TrendingUp, Star, CreditCard, Upload, FileText, Archive,
   CircleArrowRight, MessageSquare, MessageCircle, CircleDot, Trophy, FileBarChart, Bot, Download, Send,
-  ScanLine, Shield, Calendar, CalendarDays, Shuffle, MapPin, School, Bell, Search, Sparkles,
+  ScanLine, Shield, Calendar, CalendarDays, Shuffle, MapPin, School, Bell, Search, Sparkles, Megaphone,
 } from "lucide-react";
 import { usePwaInstall } from "@/hooks/use-pwa-install";
 import { SCHOOL_STAGE } from "@/lib/deployment";
@@ -77,6 +77,10 @@ import FetRgfPage from "@/pages/fet-rgf";
 import CensusPage from "@/pages/census";
 import AssessmentsPage from "@/pages/assessments";
 import GuidePage from "@/pages/guide";
+import AnnouncementsPage from "@/pages/announcements";
+import StaffAttendancePage from "@/pages/staff-attendance";
+import StudentCardPage from "@/pages/student-card";
+import WeeklyReportPage from "@/pages/weekly-report";
 import ExcelInjectionPage from "@/pages/excel-injection";
 import {
   DEFAULT_STAFF_PERMISSIONS,
@@ -209,6 +213,9 @@ const SECTIONS: SectionDef[] = [
       { href: "/timetable",      icon: Calendar, labelKey: "nav.timetable"      },
       { href: "/assessments",    icon: CalendarDays, labelKey: "nav.assessments" },
       { href: "/exams",          icon: Shield,      labelKey: "nav.exams"       },
+      { href: "/announcements",  icon: Megaphone,   labelKey: "nav.announcements", label: "الإعلانات" },
+      { href: "/staff-attendance", icon: UserCheck, labelKey: "nav.staff_attendance", label: "حضور الطاقم" },
+      { href: "/weekly-report",  icon: FileText,    labelKey: "nav.weekly_report", label: "التقرير الأسبوعي" },
     ],
   },
   {
@@ -1304,6 +1311,10 @@ function AppLayout() {
               <Route path="/census"              component={CensusPage} />
               <Route path="/assessments"         component={AssessmentsPage} />
               <Route path="/guide"               component={GuidePage} />
+              <Route path="/announcements"       component={AnnouncementsPage} />
+              <Route path="/staff-attendance"    component={StaffAttendancePage} />
+              <Route path="/weekly-report"       component={WeeklyReportPage} />
+              <Route path="/student-card/:id"    component={StudentCardPage} />
               <Route component={NotFound} />
               </Switch>
             </AnimatePresence>

@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useId } from "react";
+import * as XLSX from "xlsx";
 import { useToast } from "@/hooks/use-toast";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
@@ -305,6 +306,21 @@ export default function ImportPage() {
     e.target.value = "";
   };
 
+  const downloadTemplate = () => {
+    const headers = ["الاسم واللقب", "رقم القيد", "الجنس", "تاريخ الميلاد", "هاتف الولي", "مستوى", "فوج"];
+    const sample = [
+      ["أحمد بن يوسف", "2024001", "ذكر", "15/03/2010", "0550123456", "1AM", "1"],
+      ["فاطمة الزهراء", "2024002", "أنثى", "22/07/2010", "0665987654", "1AM", "1"],
+      ["محمد أمين", "2024003", "ذكر", "03/11/2009", "0777665544", "2AM", "2"],
+    ];
+    const ws = XLSX.utils.aoa_to_sheet([headers, ...sample]);
+    ws["!cols"] = headers.map(() => ({ wch: 22 }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "التلاميذ");
+    XLSX.writeFile(wb, "قالب-استيراد-التلاميذ.xlsx");
+    toast({ title: "تم تحميل القالب", description: "املأ البيانات واحفظه بصيغة .xlsx ثم ارفعه هنا" });
+  };
+
   // ── Remove file ─────────────────────────────────────────────────────────────
   const removeFile = (id: string) => {
     setFiles(prev => prev.filter(f => f.id !== id));
@@ -457,6 +473,14 @@ export default function ImportPage() {
           <span>يقبل .xlsx و .xls</span>
           <span>·</span>
           <span>حجم أقصى 20MB لكل ملف</span>
+          <span>·</span>
+          <button
+            type="button"
+            className="text-blue-600 hover:underline font-medium"
+            onClick={e => { e.stopPropagation(); downloadTemplate(); }}
+          >
+            حمّل قالب Excel
+          </button>
           <span>·</span>
           <span className="text-blue-500 font-medium">عدة ملفات دفعة واحدة</span>
         </div>

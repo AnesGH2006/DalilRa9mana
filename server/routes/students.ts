@@ -465,6 +465,67 @@ router.get("/students/:id", async (req, res): Promise<void> => {
   }
 });
 
+// GET /students/:id/card — everything for the printable student card
+router.get("/students/:id/card", async (req, res): Promise<void> => {
+  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
+  const userId = req.user!.id;
+  try {
+    const [student] = await db.select().from(studentsTable)
+      .where(and(eq(studentsTable.id, req.params.id), eq(studentsTable.userId, userId), inArray(studentsTable.niveau, getSchoolLevelsForRequest(req))))
+      .limit(1);
+    if (!student) { res.status(404).json({ error: "التلميذ غير موجود" }); return; }
+
+    const annee = typeof req.query.annee === "string" ? req.query.annee : student.annee;
+    const gradeRows = await db.select().from(gradesTable).where(and(
+      eq(gradesTable.userId, userId), eq(gradesTable.studentId, student.id), eq(gradesTable.annee, annee),
+    ));
+    const absenceRows = await db.select().from(absencesTable).where(and(
+      eq(absencesTable.userId, userId), eq(absencesTable.studentId, student.id), eq(absencesTable.annee, annee),
+    ));
+
+    // Per-trimester weighted averages (stored __avg__ or computed)
+    const stored: Record<number, number> = {};
+    const byTrim: Record<number, Record<string, number>> = {};
+    for (const g of gradeRows) {
+      const sc = parseFloat(String(g.score));
+      if (!Number.isFinite(sc)) continue;
+      if (g.subject === "__avg__") stored[g.trimestre] = sc;
+      else { (byTrim[g.trimestre] ??= {})[g.subject] = sc; }
+    }
+    const subs = getSubjectsForLevel(student.niveau as Niveau, (student.filiere ?? undefined) as LyceeFiliere | undefined);
+    const trimAvgs = ([1, 2, 3] as const).map(t => ({
+      trimestre: t,
+      avg: stored[t] ?? calcWeightedAvg(byTrim[t] ?? {}, subs) ?? null,
+    }));
+    const vals = trimAvgs.map(x => x.avg).filter((v): v is number => v !== null);
+    const annual = vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100 : null;
+
+    const justified = absenceRows.reduce((s, a) => s + a.justifiedHours, 0);
+    const unjustified = absenceRows.reduce((s, a) => s + a.unjustifiedHours, 0);
+
+    res.json({
+      student, annee, trimAvgs, annualAvg: annual,
+      absences: { justified, unjustified, total: justified + unjustified },
+      passed: annual !== null ? annual >= 10 : null,
+    });
+  } catch (err) {
+    req.log.error({ err }, "Student card failed");
+    res.status(500).json({ error: "خطأ في الخادم" });
+  }
+});
+
+// PATCH /students/:id/notes — teacher record / behavior notes
+router.patch("/students/:id/notes", async (req, res): Promise<void> => {
+  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
+  const notes = typeof req.body?.notes === "string" ? req.body.notes.slice(0, 5000) : "";
+  const [row] = await db.update(studentsTable)
+    .set({ notes })
+    .where(and(eq(studentsTable.id, req.params.id), eq(studentsTable.userId, req.user!.id)))
+    .returning({ id: studentsTable.id, notes: studentsTable.notes });
+  if (!row) { res.status(404).json({ error: "التلميذ غير موجود" }); return; }
+  res.json(row);
+});
+
 router.get("/students", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user!.id;

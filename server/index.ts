@@ -102,6 +102,7 @@ async function probeDb(attempt = 1): Promise<void> {
         updated_at timestamptz NOT NULL DEFAULT now()
       )
     `);
+    await db.execute(sql`ALTER TABLE students ADD COLUMN IF NOT EXISTS notes text NOT NULL DEFAULT ''`);
     await db.execute(sql`ALTER TABLE school_info ADD COLUMN IF NOT EXISTS stage varchar(10) NOT NULL DEFAULT 'moyen'`);
     await db.execute(sql`ALTER TABLE school_info ADD COLUMN IF NOT EXISTS directeur varchar(255) DEFAULT ''`);
     await db.execute(sql`ALTER TABLE school_info ADD COLUMN IF NOT EXISTS phone varchar(30) DEFAULT ''`);
@@ -455,6 +456,37 @@ async function probeDb(attempt = 1): Promise<void> {
       )
     `);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS "IDX_data_backups_user_created" ON data_backups(user_id, created_at)`);
+
+    // Announcements board + staff attendance
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS announcements (
+        id varchar PRIMARY KEY DEFAULT gen_random_uuid(),
+        user_id varchar NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        title varchar(255) NOT NULL,
+        body text NOT NULL DEFAULT '',
+        priority varchar(20) NOT NULL DEFAULT 'normal',
+        audience varchar(20) NOT NULL DEFAULT 'all',
+        author_id varchar REFERENCES users(id) ON DELETE SET NULL,
+        author_name varchar(255),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        expires_at timestamptz
+      )
+    `);
+    await db.execute(sql`CREATE INDEX IF NOT EXISTS "IDX_announcements_user_created" ON announcements(user_id, created_at)`);
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS staff_attendance (
+        id varchar PRIMARY KEY DEFAULT gen_random_uuid(),
+        user_id varchar NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        member_id varchar NOT NULL,
+        member_name varchar(255) NOT NULL,
+        member_role varchar(40) NOT NULL DEFAULT 'teacher',
+        date varchar(10) NOT NULL,
+        status varchar(20) NOT NULL DEFAULT 'present',
+        note varchar(255),
+        created_at timestamptz NOT NULL DEFAULT now()
+      )
+    `);
+    await db.execute(sql`CREATE INDEX IF NOT EXISTS "IDX_staff_attendance_user_date" ON staff_attendance(user_id, date)`);
 
     // Repair names imported from combined Excel name columns before the parser fix.
     await db.execute(sql`UPDATE students SET nom_prenom = regexp_replace(nom_prenom, '^(.+)\\s+\\1$', '\\1') WHERE nom_prenom ~ '^(.+)\\s+\\1$'`);

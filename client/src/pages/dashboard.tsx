@@ -15,6 +15,7 @@ import {
   ArrowUpLeft, CalendarOff, FileText, ClipboardList, Settings, CreditCard,
 } from "lucide-react";
 import { CountUp } from "@/components/count-up";
+import { DashboardExtras } from "@/components/dashboard-extras";
 import { SCHOOL_STAGE } from "@/lib/deployment";
 import {
   PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis,
@@ -388,6 +389,8 @@ export default function Dashboard() {
       </div>
 
       {pickerOpen && <QuickLinksPicker pins={pins} onChange={setPins} onClose={() => setPickerOpen(false)} />}
+
+      <DashboardExtras stats={stats as never} school={school} />
 
       {pinnedCards.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
