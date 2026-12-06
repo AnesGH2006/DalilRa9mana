@@ -102,6 +102,26 @@ export async function prepareImage(buffer: Buffer): Promise<{ data: string; mime
   };
 }
 
+/**
+ * Stronger preprocessing for difficult photos (dark, glare, skewed paper):
+ * upscale more, boost contrast, sharpen harder. Used as a second pass when
+ * the first extraction returns nothing or very low confidence.
+ */
+export async function prepareImageEnhanced(buffer: Buffer): Promise<{ data: string; mimeType: string }> {
+  const meta = await sharp(buffer).metadata();
+  const w = meta.width ?? 800;
+  const processed = await sharp(buffer)
+    .autoOrient()
+    .resize({ width: Math.min(Math.max(w * 2, 2400), 3200), withoutEnlargement: false, kernel: "lanczos3" })
+    .grayscale()
+    .normalize()
+    .sharpen({ sigma: 2 })
+    .linear(1.15, -12) // mild contrast boost
+    .jpeg({ quality: 94 })
+    .toBuffer();
+  return { data: processed.toString("base64"), mimeType: "image/jpeg" };
+}
+
 // ── Gemini Vision ─────────────────────────────────────────────────────────────
 
 // Model is resolved per-request from the admin-configurable site setting
@@ -813,6 +833,33 @@ export async function processOcr(
     );
     rows = result.rows;
     rawText = result.rawText;
+  }
+
+  // ── Second-chance pass: dark/glare/skewed photos often yield 0 rows or a
+  // near-zero confidence score. Re-run the SAME vision engine once with a
+  // strongly enhanced image before giving up.
+  const lowYield = rows.length === 0 ||
+    (rows.length > 0 && rows.every(r => (r.confidence ?? 0) < 45));
+  if (lowYield && isVisionEngine) {
+    try {
+      const enhanced = await prepareImageEnhanced(buffer);
+      logger.info({ type, engine: usedEngine }, "OCR: retrying with enhanced image");
+      const retry = await extractWithVision(usedEngine, enhanced.data, enhanced.mimeType, type, apiKeys);
+      const retryConf = retry.rows.length
+        ? retry.rows.reduce((a, r) => a + (r.confidence ?? 0), 0) / retry.rows.length
+        : 0;
+      const currentConf = rows.length
+        ? rows.reduce((a, r) => a + (r.confidence ?? 0), 0) / rows.length
+        : 0;
+      if (retry.rows.length > rows.length || retryConf > currentConf + 5) {
+        rows = retry.rows;
+        rawText = retry.rawText || rawText;
+        dayColumns = retry.dayColumns ?? dayColumns;
+        reportDate = retry.reportDate ?? reportDate;
+      }
+    } catch (err) {
+      logger.warn({ err: err instanceof Error ? err.message : String(err) }, "OCR: enhanced retry failed");
+    }
   }
 
   const confidences = rows.map(r => r.confidence);
