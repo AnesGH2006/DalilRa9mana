@@ -766,6 +766,15 @@ export default function UploadGradesOcrPage() {
                 <Upload className="w-4 h-4" />
                 اختيار صورة
               </Button>
+              <div className="max-w-sm text-start rounded-xl bg-muted/40 border px-4 py-3">
+                <p className="text-xs font-bold text-foreground mb-1.5">نصائح لتصوير أوضح (دقة أعلى):</p>
+                <ul className="text-[11px] text-muted-foreground space-y-1 list-disc ps-4">
+                  <li>ضع الورقة على سطح مستوٍ بإضاءة كافية</li>
+                  <li>التقط الصورة عمودياً وبمسافة ~30 سم</li>
+                  <li>تجنب الظلال والانعكاس واليد المهتزة</li>
+                  <li>تأكد أن كل الأسماء والأرقام مقروءة</li>
+                </ul>
+              </div>
             </>
           )}
 
