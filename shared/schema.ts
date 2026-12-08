@@ -22,6 +22,8 @@ export const usersTable = pgTable("users", {
   lastName: varchar("last_name"),
   profileImageUrl: varchar("profile_image_url"),
   role: roleEnum("role").notNull().default("user"),
+  /** Profession chosen at first login: director | teacher | supervisor | parent | staff | other */
+  profession: varchar("profession", { length: 30 }),
   subscriptionStatus: subscriptionStatusEnum("subscription_status").notNull().default("pending"),
   subscriptionPlan: varchar("subscription_plan", { length: 20 }).notNull().default("free"),
   subscriptionExpiresAt: timestamp("subscription_expires_at", { withTimezone: true }),

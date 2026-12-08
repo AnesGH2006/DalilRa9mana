@@ -80,6 +80,7 @@ async function probeDb(attempt = 1): Promise<void> {
     `);
     await db.execute(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS trial_started_at timestamptz`);
     await db.execute(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_at timestamptz`);
+    await db.execute(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS profession varchar(30)`);
     await db.execute(sql`ALTER TABLE school_members ADD COLUMN IF NOT EXISTS invite_token varchar(64)`);
     await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS "UQ_school_members_invite_token" ON school_members(invite_token)`);
 

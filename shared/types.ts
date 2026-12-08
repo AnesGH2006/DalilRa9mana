@@ -30,6 +30,7 @@ export interface AuthUser {
   lastName: string | null;
   profileImageUrl: string | null;
   role: UserRole;
+  profession?: string | null;
   subscriptionStatus: SubscriptionStatus;
   subscriptionPlan?: SubscriptionPlan;
   subscriptionExpiresAt?: string | null;

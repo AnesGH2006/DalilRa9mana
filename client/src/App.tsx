@@ -11,7 +11,7 @@ import {
   User, BarChart2, CalendarOff, UserCheck, RefreshCw, AlertCircle,
   TrendingUp, Star, CreditCard, Upload, FileText, Archive,
   CircleArrowRight, MessageSquare, MessageCircle, CircleDot, Trophy, FileBarChart, Bot, Download, Send,
-  ScanLine, Shield, Calendar, CalendarDays, Shuffle, MapPin, School, Bell, Search, Sparkles, Megaphone,
+  ScanLine, Shield, Calendar, CalendarDays, Shuffle, MapPin, School, Bell, Search, Sparkles, Megaphone, Target,
 } from "lucide-react";
 import { usePwaInstall } from "@/hooks/use-pwa-install";
 import { SCHOOL_STAGE } from "@/lib/deployment";
@@ -81,6 +81,7 @@ import AnnouncementsPage from "@/pages/announcements";
 import StaffAttendancePage from "@/pages/staff-attendance";
 import StudentCardPage from "@/pages/student-card";
 import WeeklyReportPage from "@/pages/weekly-report";
+import SubjectAnalysisPage from "@/pages/subject-analysis";
 import ExcelInjectionPage from "@/pages/excel-injection";
 import {
   DEFAULT_STAFF_PERMISSIONS,
@@ -157,6 +158,7 @@ const SECTIONS: SectionDef[] = [
     items: [
       { href: "/results",              icon: ClipboardList,  labelKey: "nav.results"           },
       { href: "/subjects",             icon: BarChart3,      labelKey: "nav.subjects"          },
+      { href: "/subject-analysis",     icon: Target,         labelKey: "nav.subject_analysis", label: "تحليل المادة" },
       { href: "/exam-results",         icon: BarChart2,      labelKey: "nav.exam_results"      },
       { href: "/absences",             icon: CalendarOff,    labelKey: "nav.absences"          },
       { href: "/repeaters",            icon: UserCheck,      labelKey: "nav.repeaters"         },
@@ -1121,6 +1123,59 @@ function ComingSoon({ title }: { title: string }) {
 // ── App layout ────────────────────────────────────────────────────────────────
 const GUIDE_SEEN_KEY = "dalil.guide_welcome_seen";
 
+const PROFESSIONS = [
+  { value: "director", label: "مدير مؤسسة" },
+  { value: "teacher", label: "أستاذ / معلّم" },
+  { value: "supervisor", label: "مشرف تربوي" },
+  { value: "counselor", label: "مستشار / مرشد" },
+  { value: "parent", label: "ولي أمر" },
+  { value: "staff", label: "إداري" },
+  { value: "other", label: "أخرى" },
+];
+
+function ProfessionDialog() {
+  const { user } = useAuth();
+  const [choice, setChoice] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  if (!user || user.profession || user.role === "admin") return null;
+  const submit = async () => {
+    if (!choice) return;
+    setSaving(true);
+    try {
+      await fetch(`${import.meta.env.BASE_URL}api/auth/profession`, {
+        method: "PATCH", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profession: choice }),
+      });
+      window.location.reload();
+    } finally { setSaving(false); }
+  };
+  return (
+    <div className="fixed inset-0 z-[110] flex items-center justify-center p-4"
+      style={{ background: "rgba(15,23,42,.55)", backdropFilter: "blur(4px)" }}
+      role="dialog" aria-modal="true">
+      <motion.div initial={{ opacity: 0, scale: 0.95, y: 12 }} animate={{ opacity: 1, scale: 1, y: 0 }}
+        className="w-full max-w-md rounded-3xl bg-white p-7 shadow-2xl" dir="rtl">
+        <h2 className="text-xl font-extrabold text-slate-900 mb-1">مرحباً {user.firstName ?? ""} 👋</h2>
+        <p className="text-sm text-slate-500 mb-5">ما هو عملك / نشاطك؟ helps us tailor your experience</p>
+        <div className="grid grid-cols-2 gap-2 mb-5">
+          {PROFESSIONS.map(p => (
+            <button key={p.value} onClick={() => setChoice(p.value)}
+              className={`rounded-xl border-2 px-3 py-3 text-sm font-bold transition ${
+                choice === p.value ? "border-blue-500 bg-blue-50 text-blue-700" : "border-slate-200 text-slate-600 hover:border-blue-300"
+              }`}>
+              {p.label}
+            </button>
+          ))}
+        </div>
+        <Button className="w-full font-bold" disabled={!choice || saving} onClick={submit}>
+          {saving ? "جارٍ الحفظ..." : "متابعة"}
+        </Button>
+      </motion.div>
+    </div>
+  );
+}
+
 function GuideWelcomeDialog() {
   const [, navigate] = useLocation();
   const [open, setOpen] = useState(false);
@@ -1259,6 +1314,7 @@ function AppLayout() {
               <Route path="/whatsapp"            component={WhatsAppPage} />
               <Route path="/results"             component={Results} />
               <Route path="/subjects"            component={SubjectsPage} />
+              <Route path="/subject-analysis"    component={SubjectAnalysisPage} />
               <Route path="/exam-results"        component={ExamResultsPage} />
               <Route path="/absences"            component={AbsencesPage} />
               <Route path="/repeaters"           component={RepeatersPage} />
@@ -1322,6 +1378,7 @@ function AppLayout() {
       </main>
       {!isParent && <GuideHelpButton />}
       <GuideWelcomeDialog />
+      <ProfessionDialog />
     </div>
   );
 }

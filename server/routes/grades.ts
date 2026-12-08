@@ -686,6 +686,76 @@ router.get("/results/subjects", async (req, res): Promise<void> => {
   res.json(result);
 });
 
+// ── GET /api/subject-analysis — per-subject deep dive for teachers ────────────
+// Returns distribution, per-class breakdown, weakest/strongest students.
+router.get("/subject-analysis", async (req, res): Promise<void> => {
+  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
+  const userId = req.user!.id;
+  const { annee, subject, trimestre } = req.query as Record<string, string>;
+  if (!subject) { res.status(400).json({ error: "المادة مطلوبة" }); return; }
+
+  const studentConds = [eq(studentsTable.userId, userId), inArray(studentsTable.niveau, getSchoolLevelsForRequest(req))];
+  if (annee) studentConds.push(eq(studentsTable.annee, annee));
+  const students = await db.select().from(studentsTable).where(and(...studentConds));
+  if (!students.length) { res.json({ distribution: [], classes: [], weakest: [], strongest: [], overall: null }); return; }
+
+  const studentIds = students.map(s => s.id);
+  const studentMap = Object.fromEntries(students.map(s => [s.id, s]));
+  const gradeConds = [eq(gradesTable.userId, userId), inArray(gradesTable.studentId, studentIds), eq(gradesTable.subject, subject)];
+  if (trimestre) gradeConds.push(eq(gradesTable.trimestre, parseInt(trimestre)));
+  const grades = await db.select().from(gradesTable).where(and(...gradeConds));
+  if (!grades.length) { res.json({ distribution: [], classes: [], weakest: [], strongest: [], overall: null }); return; }
+
+  // Per-student average for this subject (across fetched trimesters)
+  const perStudent: Record<string, number[]> = {};
+  for (const g of grades) {
+    (perStudent[g.studentId] ??= []).push(parseFloat(String(g.score)));
+  }
+  const studentAvgs = Object.entries(perStudent).map(([sid, scores]) => ({
+    student: studentMap[sid],
+    avg: Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 100) / 100,
+    count: scores.length,
+  })).filter(x => x.student);
+
+  // Distribution buckets
+  const buckets = [
+    { label: "ممتاز ≥16", min: 16, max: 20, count: 0 },
+    { label: "جيد ≥14", min: 14, max: 16, count: 0 },
+    { label: "كافٍ ≥12", min: 12, max: 14, count: 0 },
+    { label: "مقبول ≥10", min: 10, max: 12, count: 0 },
+    { label: "ضعيف <10", min: 0, max: 10, count: 0 },
+  ];
+  for (const s of studentAvgs) {
+    const b = buckets.find(b => s.avg >= b.min && s.avg < b.max) ?? buckets[buckets.length - 1];
+    b.count++;
+  }
+
+  // Per-class breakdown
+  const classMap: Record<string, { total: number; pass: number; sum: number; n: number }> = {};
+  for (const s of studentAvgs) {
+    const st = s.student!;
+    const key = `${st.niveau}-${st.classe}`;
+    classMap[key] ??= { total: 0, pass: 0, sum: 0, n: 0 };
+    classMap[key].total++;
+    if (s.avg >= 10) classMap[key].pass++;
+    classMap[key].sum += s.avg; classMap[key].n++;
+  }
+  const classes = Object.entries(classMap).map(([key, v]) => ({
+    key,
+    total: v.total,
+    pass: v.pass,
+    avg: v.n ? Math.round((v.sum / v.n) * 100) / 100 : 0,
+    rate: v.total ? Math.round((v.pass / v.total) * 100) : 0,
+  })).sort((a, b) => a.avg - b.avg);
+
+  const sorted = [...studentAvgs].sort((a, b) => a.avg - b.avg);
+  const weakest = sorted.slice(0, 10).map(s => ({ id: s.student!.id, name: s.student!.nomPrenom, niveau: s.student!.niveau, classe: s.student!.classe, avg: s.avg }));
+  const strongest = [...sorted].reverse().slice(0, 10).map(s => ({ id: s.student!.id, name: s.student!.nomPrenom, niveau: s.student!.niveau, classe: s.student!.classe, avg: s.avg }));
+  const overall = studentAvgs.length ? Math.round((studentAvgs.reduce((a, s) => a + s.avg, 0) / studentAvgs.length) * 100) / 100 : null;
+
+  res.json({ distribution: buckets, classes, weakest, strongest, overall });
+});
+
 // ── Absences ──────────────────────────────────────────────────────────────────
 router.get("/absences", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }

@@ -146,6 +146,20 @@ router.get("/dev-login", async (req: Request, res: Response) => {
   }
 });
 
+const PROFESSIONS = new Set(["director", "teacher", "supervisor", "counselor", "parent", "staff", "other"]);
+
+// PATCH /api/auth/profession — set the user's profession (required once)
+router.patch("/auth/profession", async (req: Request, res: Response) => {
+  if (!req.isAuthenticated() || !req.user) { res.status(401).json({ error: "Unauthorized" }); return; }
+  const profession = String(req.body?.profession ?? "").trim().toLowerCase();
+  if (!PROFESSIONS.has(profession)) { res.status(400).json({ error: "اختيار غير صالح" }); return; }
+  const [user] = await db.update(usersTable)
+    .set({ profession, updatedAt: new Date() })
+    .where(eq(usersTable.id, req.user.id))
+    .returning({ id: usersTable.id, profession: usersTable.profession });
+  res.json(user);
+});
+
 router.get("/auth/user", (req: Request, res: Response) => {
   res.set("Cache-Control", "private, no-store");
   if (!req.isAuthenticated() || !req.user) {
@@ -241,6 +255,7 @@ router.get("/callback", async (req: Request, res: Response) => {
       lastName: dbUser.lastName,
       profileImageUrl: dbUser.profileImageUrl,
       role: dbUser.role as "user" | "admin",
+      profession: dbUser.profession ?? null,
       subscriptionStatus: dbUser.subscriptionStatus as "pending" | "active" | "suspended",
       subscriptionPlan: dbUser.subscriptionPlan as AuthUser["subscriptionPlan"],
       subscriptionExpiresAt: dbUser.subscriptionExpiresAt?.toISOString() ?? null,
@@ -303,6 +318,7 @@ router.post("/mobile-auth/token-exchange", async (req: Request, res: Response) =
         lastName: dbUser.lastName,
         profileImageUrl: dbUser.profileImageUrl,
         role: dbUser.role as "user" | "admin",
+        profession: dbUser.profession ?? null,
         subscriptionStatus: dbUser.subscriptionStatus as "pending" | "active" | "suspended",
         subscriptionPlan: dbUser.subscriptionPlan as AuthUser["subscriptionPlan"],
         subscriptionExpiresAt: dbUser.subscriptionExpiresAt?.toISOString() ?? null,
