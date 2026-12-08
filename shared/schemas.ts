@@ -25,6 +25,7 @@ export const GetCurrentAuthUserResponse = zod.object({
       lastName: zod.string().nullable(),
       profileImageUrl: zod.string().nullable(),
       role: zod.enum(["user", "admin"]),
+      profession: zod.string().nullable().optional(),
       subscriptionStatus: zod.enum(["pending", "active", "suspended"]),
       subscriptionPlan: zod.enum(["free", "basic", "pro", "staff", "parent"]).optional(),
       subscriptionExpiresAt: zod.string().nullable().optional(),

@@ -13,6 +13,8 @@ import {
   clearSession,
   getOidcConfig,
   getSessionId,
+  getSession,
+  updateSession,
   createSession,
   deleteSession,
   SESSION_COOKIE,
@@ -157,6 +159,15 @@ router.patch("/auth/profession", async (req: Request, res: Response) => {
     .set({ profession, updatedAt: new Date() })
     .where(eq(usersTable.id, req.user.id))
     .returning({ id: usersTable.id, profession: usersTable.profession });
+  // Update the live session so /api/auth/user reflects the choice immediately
+  const sid = getSessionId(req);
+  if (sid) {
+    const session = await getSession(sid);
+    if (session) {
+      session.user.profession = profession;
+      await updateSession(sid, session);
+    }
+  }
   res.json(user);
 });
 
