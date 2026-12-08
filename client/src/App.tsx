@@ -82,6 +82,7 @@ import StaffAttendancePage from "@/pages/staff-attendance";
 import StudentCardPage from "@/pages/student-card";
 import WeeklyReportPage from "@/pages/weekly-report";
 import SubjectAnalysisPage from "@/pages/subject-analysis";
+import TeacherHomePage from "@/pages/teacher-home";
 import ExcelInjectionPage from "@/pages/excel-injection";
 import {
   DEFAULT_STAFF_PERMISSIONS,
@@ -1133,6 +1134,16 @@ const PROFESSIONS = [
   { value: "other", label: "أخرى" },
 ];
 
+// Route "/" — teachers/members get a clean feature menu; owners get the dashboard
+function HomeRouter() {
+  const { user } = useAuth();
+  const isMember = !!user?.memberContext && user.memberContext.role !== "parent";
+  const isStaffPlan = user?.subscriptionPlan === "staff" && user.subscriptionStatus === "active"
+    && !user.memberContext && user.role !== "admin";
+  if (isMember || isStaffPlan) return <TeacherHomePage />;
+  return <Dashboard />;
+}
+
 function ProfessionDialog() {
   const { user } = useAuth();
   const [choice, setChoice] = useState<string | null>(null);
@@ -1308,7 +1319,7 @@ function AppLayout() {
           ) : (
             <AnimatePresence mode="wait" initial={false}>
               <Switch key={loc}>
-              <Route path="/"                    component={Dashboard} />
+              <Route path="/"                    component={HomeRouter} />
               <Route path="/students"            component={Students} />
               <Route path="/sms"                 component={SmsPage} />
               <Route path="/whatsapp"            component={WhatsAppPage} />

@@ -227,6 +227,27 @@ export default function MembersPage() {
         </Button>
       </div>
 
+      {/* How members use the platform — guide for the director */}
+      <Card className="border-0 bg-gradient-to-l from-sky-50 to-blue-50 dark:from-sky-950/30 dark:to-blue-950/20 border border-sky-200/60 dark:border-sky-800/30">
+        <CardContent className="py-4">
+          <p className="text-sm font-bold text-sky-800 dark:text-sky-300 mb-2">كيف يستخدم الأعضاء المنصة؟</p>
+          <div className="grid gap-2 sm:grid-cols-3 text-xs text-sky-700 dark:text-sky-400">
+            <div className="rounded-lg bg-white/60 dark:bg-slate-900/40 p-3">
+              <p className="font-bold mb-1">الأستاذ</p>
+              <p>يدخل فيجد قائمة ميزات واضحة (OCR للدرجات، الاستيراد، المركز التربوي...) — حسب الصلاحيات التي تسندها له من صفحة الأعضاء.</p>
+            </div>
+            <div className="rounded-lg bg-white/60 dark:bg-slate-900/40 p-3">
+              <p className="font-bold mb-1">المشرف / المستشار</p>
+              <p>نفس القائمة لكن بصلاحيات أوسع: التلاميذ، الغيابات، التقارير — عدّل صلاحياته من زر «تعديل» بجانب اسمه.</p>
+            </div>
+            <div className="rounded-lg bg-white/60 dark:bg-slate-900/40 p-3">
+              <p className="font-bold mb-1">ولي الأمر</p>
+              <p>يسجّل بنفسه عبر رابط /parent-register برمز انضمام مؤسستك، ويرى نتائج ابنه فقط.</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
       {/* School Join Code card */}
       {joinCode && (
         <Card className="border-0 bg-gradient-to-br from-indigo-50 to-blue-50 dark:from-indigo-950/30 dark:to-blue-950/20 border border-indigo-200/60 dark:border-indigo-800/30 shadow-sm">
