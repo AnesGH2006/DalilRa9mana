@@ -216,6 +216,12 @@ const SECTIONS: SectionDef[] = [
       { href: "/timetable",      icon: Calendar, labelKey: "nav.timetable"      },
       { href: "/assessments",    icon: CalendarDays, labelKey: "nav.assessments" },
       { href: "/exams",          icon: Shield,      labelKey: "nav.exams"       },
+    ],
+  },
+  {
+    id: "school-life", icon: Megaphone, labelKey: "nav.school_life", label: "الحياة المدرسية",
+    color: "text-rose-400", gradient: "from-rose-500 to-pink-700",
+    items: [
       { href: "/announcements",  icon: Megaphone,   labelKey: "nav.announcements", label: "الإعلانات" },
       { href: "/staff-attendance", icon: UserCheck, labelKey: "nav.staff_attendance", label: "حضور الطاقم" },
       { href: "/weekly-report",  icon: FileText,    labelKey: "nav.weekly_report", label: "التقرير الأسبوعي" },
@@ -1144,6 +1150,84 @@ function HomeRouter() {
   return <Dashboard />;
 }
 
+const REVIEW_PROMPT_KEY = "dalil.review_prompt_dismissed";
+
+// Shows once when the account is 3+ days old and has no review yet.
+function ReviewPromptDialog() {
+  const { user } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [done, setDone] = useState(false);
+
+  useEffect(() => {
+    if (!user || user.role === "admin") return;
+    try { if (localStorage.getItem(REVIEW_PROMPT_KEY)) return; } catch { /* ignore */ }
+    fetch(`${import.meta.env.BASE_URL}api/reviews/me`, { credentials: "include" })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d?.eligible && !d?.review) setOpen(true); })
+      .catch(() => {});
+  }, [user]);
+
+  if (!open) return null;
+
+  const dismiss = () => {
+    try { localStorage.setItem(REVIEW_PROMPT_KEY, "1"); } catch { /* ignore */ }
+    setOpen(false);
+  };
+
+  const submit = async () => {
+    setSaving(true);
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}api/reviews`, {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rating, comment: comment || "تجربة استخدام المنصة", audience: user?.memberContext?.role === "parent" ? "parent" : user?.memberContext ? "teacher" : "school" }),
+      });
+      if (res.ok) { setDone(true); setTimeout(dismiss, 1600); }
+    } finally { setSaving(false); }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[120] flex items-center justify-center p-4"
+      style={{ background: "rgba(15,23,42,.55)", backdropFilter: "blur(4px)" }}
+      role="dialog" aria-modal="true">
+      <motion.div initial={{ opacity: 0, scale: 0.95, y: 12 }} animate={{ opacity: 1, scale: 1, y: 0 }}
+        className="w-full max-w-md rounded-3xl bg-white p-7 shadow-2xl" dir="rtl">
+        {done ? (
+          <div className="text-center py-4">
+            <div className="text-5xl mb-3">💙</div>
+            <h2 className="text-lg font-extrabold text-slate-900">شكراً لرأيك!</h2>
+            <p className="text-sm text-slate-500 mt-1">وصلنا تقييمك وسنأخذ ملاحظاتك بعين الاعتبار</p>
+          </div>
+        ) : (
+          <>
+            <h2 className="text-lg font-extrabold text-slate-900 mb-1">كيف كانت تجربتك مع المنصة؟</h2>
+            <p className="text-sm text-slate-500 mb-4"> 3 أيام — رأيك يساعدنا نحسّن الخدمة</p>
+            <div className="flex justify-center gap-1.5 mb-4" dir="ltr">
+              {[1, 2, 3, 4, 5].map(n => (
+                <button key={n} onClick={() => setRating(n)} className="p-1">
+                  <Star className={`w-8 h-8 ${n <= rating ? "fill-amber-400 text-amber-400" : "text-slate-300"}`} />
+                </button>
+              ))}
+            </div>
+            <textarea value={comment} onChange={e => setComment(e.target.value)} rows={3}
+              placeholder="ملاحظاتك (اختياري)..."
+              className="w-full rounded-xl border px-3 py-2 text-sm mb-4 resize-none" />
+            <div className="flex gap-2">
+              <Button className="flex-1 font-bold" disabled={saving || comment.trim().length > 0 && comment.trim().length < 10} onClick={submit}>
+                {saving ? "جارٍ الإرسال..." : "إرسال التقييم"}
+              </Button>
+              <Button variant="outline" onClick={dismiss}>لاحقاً</Button>
+            </div>
+          </>
+        )}
+      </motion.div>
+    </div>
+  );
+}
+
 function ProfessionDialog() {
   const { user } = useAuth();
   const [choice, setChoice] = useState<string | null>(null);
@@ -1390,6 +1474,7 @@ function AppLayout() {
       {!isParent && <GuideHelpButton />}
       <GuideWelcomeDialog />
       <ProfessionDialog />
+      <ReviewPromptDialog />
     </div>
   );
 }

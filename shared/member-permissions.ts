@@ -47,12 +47,14 @@ export function normalizeStaffPermissions(value: unknown, role: StaffRole): Staf
 export function permissionForAppPath(path: string): StaffPermission | undefined {
   if (path === "/") return "dashboard";
   if (path === "/students") return "students";
-  if (["/results", "/subjects", "/exam-results", "/repeaters", "/failed", "/bem", "/assessments"].includes(path)) return "results";
+  if (["/results", "/subjects", "/subject-analysis", "/exam-results", "/repeaters", "/failed", "/bem", "/assessments"].includes(path)) return "results";
   if (path === "/absences") return "absences";
   if (path === "/yearend" || path.startsWith("/yearend/")) return "yearend";
   if (["/orientation-results", "/transfer-results", "/councils", "/orientation"].includes(path)
     || path.startsWith("/preorient/")) return "orientation";
   if (path === "/analytics") return "analytics";
+  if (path === "/announcements") return "dashboard"; // all staff see announcements
+  if (["/staff-attendance", "/weekly-report"].includes(path)) return "reports";
   if (["/reports", "/exam-reports"].includes(path)) return "reports";
   if (["/import", "/excel-injection", "/upload-grades-ocr", "/archive"].includes(path)) return "imports";
   if (["/class-balancer", "/timetable", "/exams"].includes(path)) return "planning";

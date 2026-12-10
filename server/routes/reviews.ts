@@ -30,11 +30,13 @@ function displayName(user: { firstName?: string | null; lastName?: string | null
   return name || user.email?.split("@")[0] || "مستخدم";
 }
 
+const REVIEW_MIN_AGE_DAYS = 3;
+
 async function reviewEligibility(userId: string): Promise<{ eligible: boolean; accountAgeDays: number; review: typeof reviewsTable.$inferSelect | null }> {
   const [user] = await db.select({ createdAt: usersTable.createdAt }).from(usersTable).where(eq(usersTable.id, userId)).limit(1);
   const [review] = await db.select().from(reviewsTable).where(eq(reviewsTable.userId, userId)).limit(1);
   const accountAgeDays = user ? Math.floor((Date.now() - new Date(user.createdAt).getTime()) / 86400000) : 0;
-  return { eligible: true, accountAgeDays, review: review ?? null };
+  return { eligible: accountAgeDays >= REVIEW_MIN_AGE_DAYS && !review, accountAgeDays, review: review ?? null };
 }
 
 // Public — approved reviews only, shown on the login page.
@@ -86,9 +88,9 @@ router.get("/reviews/me", async (req, res): Promise<void> => {
     const { eligible, accountAgeDays, review } = await reviewEligibility(req.user.id);
     res.set("Cache-Control", "private, no-store").json({
       eligible,
-      minAgeDays: 0,
+      minAgeDays: REVIEW_MIN_AGE_DAYS,
       accountAgeDays,
-      daysUntilEligible: 0,
+      daysUntilEligible: Math.max(0, REVIEW_MIN_AGE_DAYS - accountAgeDays),
       review: review ? {
         rating: review.rating,
         comment: review.comment,
