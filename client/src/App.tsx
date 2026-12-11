@@ -1150,6 +1150,70 @@ function HomeRouter() {
   return <Dashboard />;
 }
 
+const GEMINI_KEY_DISMISS_KEY = "dalil.gemini_key_prompt_dismissed";
+
+// Shown on login until the user adds their own Gemini API key (personal).
+function GeminiKeyPromptDialog() {
+  const [, navigate] = useLocation();
+  const { user } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [source, setSource] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!user || user.role === "admin") return;
+    fetch(`${import.meta.env.BASE_URL}api/assistant/settings`, { credentials: "include" })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => {
+        if (!d) return;
+        setSource(d.geminiKeySource ?? "none");
+        if (d.geminiKeySource !== "personal") {
+          try { if (!localStorage.getItem(GEMINI_KEY_DISMISS_KEY)) setOpen(true); } catch { setOpen(true); }
+        }
+      })
+      .catch(() => {});
+  }, [user]);
+
+  if (!open) return null;
+
+  const dismiss = () => {
+    try { localStorage.setItem(GEMINI_KEY_DISMISS_KEY, "1"); } catch { /* ignore */ }
+    setOpen(false);
+  };
+
+  return (
+    <div className="fixed inset-0 z-[120] flex items-center justify-center p-4"
+      style={{ background: "rgba(15,23,42,.55)", backdropFilter: "blur(4px)" }}
+      role="dialog" aria-modal="true">
+      <motion.div initial={{ opacity: 0, scale: 0.95, y: 12 }} animate={{ opacity: 1, scale: 1, y: 0 }}
+        className="w-full max-w-md rounded-3xl bg-white p-7 shadow-2xl" dir="rtl">
+        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white">
+          <Sparkles className="h-7 w-7" />
+        </div>
+        <h2 className="text-lg font-extrabold text-slate-900 text-center mb-1">فعّل مفاتيح الذكاء الاصطناعي</h2>
+        <p className="text-sm text-slate-500 text-center mb-4 leading-6">
+          {source === "platform"
+            ? "حسابك يعمل بمفتاح المنصة حالياً. أضف مفتاح Gemini الخاص بك لتحصل على حصة مستقلة وأداء أفضل."
+            : "أضف مفتاح Gemini API الخاص بك لتفعيل OCR الذكي والمساعد — مجاناً من Google."}
+        </p>
+        <div className="rounded-xl bg-slate-50 border p-3.5 mb-5 text-xs text-slate-600 space-y-1.5">
+          <p className="font-bold text-slate-700">خطوات سريعة:</p>
+          <p>1. ادخل <span className="font-mono" dir="ltr">aistudio.google.com</span> بحساب Google</p>
+          <p>2. اضغط «Get API key» ثم «Create API key»</p>
+          <p>3. انسخ المفتاح (يبدأ بـ <span className="font-mono" dir="ltr">AIza...</span>)</p>
+          <p>4. الصقه في الإعدادات ← مفاتيح API</p>
+        </div>
+        <div className="flex gap-2">
+          <Button className="flex-1 font-bold gap-1.5"
+            onClick={() => { try { localStorage.setItem(GEMINI_KEY_DISMISS_KEY, "1"); } catch { /* ignore */ } navigate("/settings"); setOpen(false); }}>
+            <Settings className="w-4 h-4" /> فتح الإعدادات
+          </Button>
+          <Button variant="outline" onClick={dismiss}>لاحقاً</Button>
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+
 const REVIEW_PROMPT_KEY = "dalil.review_prompt_dismissed";
 
 // Shows once when the account is 3+ days old and has no review yet.
@@ -1475,6 +1539,7 @@ function AppLayout() {
       <GuideWelcomeDialog />
       <ProfessionDialog />
       <ReviewPromptDialog />
+      <GeminiKeyPromptDialog />
     </div>
   );
 }
