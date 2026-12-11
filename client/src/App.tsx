@@ -11,7 +11,7 @@ import {
   User, BarChart2, CalendarOff, UserCheck, RefreshCw, AlertCircle,
   TrendingUp, Star, CreditCard, Upload, FileText, Archive,
   CircleArrowRight, MessageSquare, MessageCircle, CircleDot, Trophy, FileBarChart, Bot, Download, Send,
-  ScanLine, Shield, Calendar, CalendarDays, Shuffle, MapPin, School, Bell, Search, Sparkles, Megaphone, Target,
+  ScanLine, Shield, Calendar, CalendarDays, Shuffle, MapPin, School, Bell, Search, Sparkles, Megaphone, Target, Play,
 } from "lucide-react";
 import { usePwaInstall } from "@/hooks/use-pwa-install";
 import { SCHOOL_STAGE } from "@/lib/deployment";
@@ -83,6 +83,7 @@ import StudentCardPage from "@/pages/student-card";
 import WeeklyReportPage from "@/pages/weekly-report";
 import SubjectAnalysisPage from "@/pages/subject-analysis";
 import TeacherHomePage from "@/pages/teacher-home";
+import { AppTour, TourRestartButton } from "@/components/app-tour";
 import ExcelInjectionPage from "@/pages/excel-injection";
 import {
   DEFAULT_STAFF_PERMISSIONS,
@@ -1536,10 +1537,22 @@ function AppLayout() {
           )}
       </main>
       {!isParent && <GuideHelpButton />}
+      {!isParent && (
+        <button
+          type="button"
+          onClick={() => (window as any).__startAppTour?.()}
+          title="الجولة التعريفية"
+          aria-label="الجولة التعريفية"
+          className="fixed bottom-6 start-20 z-40 w-12 h-12 rounded-2xl bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-lg shadow-violet-500/30 flex items-center justify-center hover:scale-105 transition-transform"
+        >
+          <Play className="w-5 h-5" />
+        </button>
+      )}
       <GuideWelcomeDialog />
       <ProfessionDialog />
       <ReviewPromptDialog />
       <GeminiKeyPromptDialog />
+      <AppTour />
     </div>
   );
 }
