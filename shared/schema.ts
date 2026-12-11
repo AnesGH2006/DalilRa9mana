@@ -135,6 +135,8 @@ export const gradesTable = pgTable("grades", {
   subject: varchar("subject", { length: 50 }).notNull(),
   gradeType: varchar("grade_type", { length: 20 }).notNull().default("general"),
   score: numeric("score", { precision: 5, scale: 2 }).notNull(),
+  /** تقدير/ملاحظة بجانب العلامة (ممتاز، جيد...) — نص حر */
+  appreciation: text("appreciation"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

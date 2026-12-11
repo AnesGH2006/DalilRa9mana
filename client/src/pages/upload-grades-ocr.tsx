@@ -35,6 +35,7 @@ interface OcrRow {
   rowNumber: number;
   studentName: string;
   grade?: number | null;
+  appreciation?: string | null;
   justifiedHours?: number;
   unjustifiedHours?: number;
   status?: string;
@@ -44,12 +45,25 @@ interface OcrRow {
   lowConfidence: boolean;
   editedName?: string;
   editedGrade?: string;
+  editedAppreciation?: string;
   editedJustified?: string;
   editedUnjustified?: string;
   editedStatus?: string;
   editedAbsent?: boolean | null;
   saved?: boolean;
   saveError?: string;
+}
+
+const APPRECIATIONS = ["ممتاز", "جيد جداً", "جيد", "قريب من الجيد", "متوسط", "يحتاج إلى مجهود أكثر", "نتائج مرضية"];
+
+function suggestAppreciation(grade: number | null | undefined): string {
+  if (grade === null || grade === undefined || isNaN(grade)) return "";
+  if (grade >= 18) return "ممتاز";
+  if (grade >= 16) return "جيد جداً";
+  if (grade >= 14) return "جيد";
+  if (grade >= 12) return "قريب من الجيد";
+  if (grade >= 10) return "متوسط";
+  return "يحتاج إلى مجهود أكثر";
 }
 
 interface SaveState {
@@ -299,6 +313,13 @@ export default function UploadGradesOcrPage() {
     setRows(prev => prev.map((r, i) => i === idx ? { ...r, ...patch } : r));
   const effectiveName       = (r: OcrRow) => r.editedName ?? r.studentName;
   const effectiveGrade      = (r: OcrRow) => r.editedGrade !== undefined ? r.editedGrade : String(r.grade ?? "");
+  const effectiveAppreciation = (r: OcrRow) => r.editedAppreciation !== undefined ? r.editedAppreciation : (r.appreciation ?? "");
+  const generateAppreciations = () => {
+    setRows(prev => prev.map(r => {
+      const g = parseFloat(effectiveGrade(r));
+      return { ...r, editedAppreciation: suggestAppreciation(isNaN(g) ? null : g) };
+    }));
+  };
   const effectiveJustified  = (r: OcrRow) => r.editedJustified  !== undefined ? r.editedJustified  : String(r.justifiedHours  ?? 0);
   const effectiveUnjustified= (r: OcrRow) => r.editedUnjustified !== undefined ? r.editedUnjustified : String(r.unjustifiedHours ?? 0);
   const effectiveStatus     = (r: OcrRow) => r.editedStatus ?? r.status ?? "";
@@ -541,6 +562,7 @@ export default function UploadGradesOcrPage() {
               studentId: student.id, annee,
               trimestre: parseInt(trimestre),
               subject, score: grade, gradeType,
+              appreciation: effectiveAppreciation(row) || undefined,
             }),
           });
         } else {
@@ -928,7 +950,21 @@ export default function UploadGradesOcrPage() {
                 <span className="w-3 h-3 rounded bg-red-100 border border-red-400" />
                 غير مطابق / خطأ في الحفظ
               </span>
+              {mode === "grades" && (
+                <Button
+                  size="sm" variant="outline"
+                  className="ms-auto h-7 text-xs gap-1.5"
+                  onClick={generateAppreciations}
+                >
+                  توليد التقديرات تلقائياً من العلامات
+                </Button>
+              )}
             </div>
+            {mode === "grades" && (
+              <datalist id="appreciation-options">
+                {APPRECIATIONS.map(a => <option key={a} value={a} />)}
+              </datalist>
+            )}
 
             <div className="rounded-xl border overflow-hidden shadow-sm">
               <div className="overflow-x-auto">
@@ -937,7 +973,7 @@ export default function UploadGradesOcrPage() {
                     <tr>
                       {mode === "grades" ? (
                         <>
-                          {["#", "اسم التلميذ (قابل للتعديل)", "الدرجة / 20", "الثقة", "الحالة"].map(h => (
+                          {["#", "اسم التلميذ (قابل للتعديل)", "الدرجة / 20", "التقدير", "الثقة", "الحالة"].map(h => (
                             <th key={h} className="px-4 py-2.5 text-start text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">{h}</th>
                           ))}
                         </>
@@ -995,6 +1031,15 @@ export default function UploadGradesOcrPage() {
                                 type="number" min={0} max={20} step={0.25}
                                 className="h-7 text-xs font-bold text-center border-transparent hover:border-border focus:border-border bg-transparent"
                                 dir="ltr"
+                              />
+                            </td>
+                            <td className="px-4 py-2 w-36">
+                              <Input
+                                value={effectiveAppreciation(row)}
+                                onChange={e => updateRow(idx, { editedAppreciation: e.target.value })}
+                                list="appreciation-options"
+                                placeholder="التقدير"
+                                className="h-7 text-xs border-transparent hover:border-border focus:border-border bg-transparent"
                               />
                             </td>
                             <td className="px-4 py-2 w-20">

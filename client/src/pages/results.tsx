@@ -2600,6 +2600,23 @@ function ImportModal({ annee, onClose, onDone }: { annee: string; onClose: () =>
 function SubjectBreakdownModal({ result, onClose }: { result: StudentResult; onClose: () => void }) {
   const niveau = result.student.niveau as Niveau;
   const subjects = getSubjectsWithCorrectCoefs(niveau, result.student.filiere ?? undefined);
+  const [appreciations, setAppreciations] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`${BASE}api/grades?studentId=${result.student.id}`, { credentials: "include" })
+      .then(r => r.ok ? r.json() : [])
+      .then((rows: { subject: string; trimestre: number; appreciation: string | null }[]) => {
+        if (cancelled) return;
+        const map: Record<string, string> = {};
+        for (const g of rows) {
+          if (g.appreciation) map[`${g.subject}:${g.trimestre}`] = g.appreciation;
+        }
+        setAppreciations(map);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [result.student.id]);
 
   // Per-subject: compute T1/T2/T3 scores + annual avg
   const subjectRows = subjects.map(s => {
@@ -2703,7 +2720,7 @@ function SubjectBreakdownModal({ result, onClose }: { result: StudentResult; onC
           <table className="w-full text-sm">
             <thead className="bg-muted/60">
               <tr>
-                {["المادة", "م", "ف1", "ف2", "ف3", "المتوسط"].map((h, i) => (
+                {["المادة", "م", "ف1", "ف2", "ف3", "المتوسط", "التقدير"].map((h, i) => (
                   <th key={i} className="px-3 py-2 text-xs font-semibold text-muted-foreground text-start">{h}</th>
                 ))}
               </tr>
@@ -2720,6 +2737,12 @@ function SubjectBreakdownModal({ result, onClose }: { result: StudentResult; onC
                   ))}
                   <td className={`px-3 py-2 font-bold font-mono ${s.avg === null ? "text-muted-foreground" : s.avg >= 10 ? "text-emerald-600" : "text-red-500"}`}>
                     {s.avg !== null ? s.avg.toFixed(2) : "—"}
+                  </td>
+                  <td className="px-3 py-2 text-xs">
+                    {(() => {
+                      const appr = appreciations[`${s.key}:3`] ?? appreciations[`${s.key}:2`] ?? appreciations[`${s.key}:1`];
+                      return appr ? <span className="px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300 font-medium">{appr}</span> : <span className="text-muted-foreground">—</span>;
+                    })()}
                   </td>
                 </tr>
               ))}

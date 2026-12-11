@@ -21,6 +21,7 @@ export interface OcrReviewRow {
   lowConfidence: boolean;
   // For grades
   grade?: number;
+  appreciation?: string;
   gradeType?: "general" | "continuous" | "test" | "exam";
   // For absences
   justifiedHours?: number;
@@ -170,6 +171,7 @@ router.post("/ocr/review-commit", async (req, res): Promise<void> => {
           subject: subject!,
           gradeType,
           score: row.grade.toString(),
+          appreciation: typeof row.appreciation === "string" ? row.appreciation.trim().slice(0, 500) || null : null,
         });
         insertedCount++;
       } else if (type === "absences") {

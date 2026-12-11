@@ -25,7 +25,19 @@ export type OcrType = "grades" | "absences" | "daily_attendance" | "daily_regist
 export interface OcrGradeRow {
   studentName: string;
   grade: number;
+  appreciation?: string;
   confidence: number;
+}
+
+/** Suggest a standard Algerian appreciation label from a 0–20 grade. */
+export function suggestAppreciation(grade: number | null | undefined): string {
+  if (grade === null || grade === undefined || isNaN(grade)) return "";
+  if (grade >= 18) return "ممتاز";
+  if (grade >= 16) return "جيد جداً";
+  if (grade >= 14) return "جيد";
+  if (grade >= 12) return "قريب من الجيد";
+  if (grade >= 10) return "متوسط";
+  return "يحتاج إلى مجهود أكثر";
 }
 
 export interface OcrAbsenceRow {
@@ -284,12 +296,13 @@ async function callGroqVision(imageB64: string, mimeType: string, prompt: string
 
 // ── Prompts ───────────────────────────────────────────────────────────────────
 
-const GRADES_PROMPT = `هذه صورة "كشف نقاط جماعي" مدرسي جزائري رسمي، على شكل جدول قد يحتوي عدة أعمدة: رقم تسلسلي، رمز الجنس (ذكر/أنثى)، الاسم الكامل، القسم، تاريخ الميلاد، والدرجة من 20 (غالبًا آخر عمود على اليمين بعنوان "الدرجة / 20" أو "المعدل").
+const GRADES_PROMPT = `هذه صورة "كشف نقاط جماعي" مدرسي جزائري رسمي، على شكل جدول قد يحتوي عدة أعمدة: رقم تسلسلي، رمز الجنس (ذكر/أنثى)، الاسم الكامل، القسم، تاريخ الميلاد، والدرجة من 20 (غالبًا آخر عمود على اليمين بعنوان "الدرجة / 20" أو "المعدل"), وقد يحتوي أيضًا عمود "التقدير" أو "الملاحظة" بجانب الاسم أو الدرجة.
 
-استخرج فقط عمودين: الاسم الكامل للتلميذ، ودرجته من 20. تجاهل تمامًا أي أعمدة أخرى (الرقم التسلسلي، الجنس، القسم، تاريخ الميلاد) ولا تدمجها مع اسم التلميذ بأي شكل.
+استخرج الاسم الكامل للتلميذ، ودرجته من 20، والتقدير/الملاحظة إن وُجد عمود له. تجاهل تمامًا أي أعمدة أخرى (الرقم التسلسلي، الجنس، القسم، تاريخ الميلاد) ولا تدمجها مع اسم التلميذ بأي شكل.
 
 أعد مصفوفة JSON فقط بالشكل التالي — لا تضف أي نص قبلها أو بعدها:
-[{"studentName": "الاسم الكامل", "grade": 14.5}, ...]
+[{"studentName": "الاسم الكامل", "grade": 14.5, "appreciation": "جيد جداً"}, ...]
+- appreciation: نص التقدير كما هو مكتوب في عمود "التقدير"/"الملاحظة" (مثل: ممتاز، جيد جداً، جيد، مقبول). إذا لم يوجد العمود أو كانت الخانة فارغة، احذف الحقل تمامًا.
 
 قواعد صارمة:
 - الصف الأول أو الثاني من الصورة عادة عنوان (اسم المدرسة، "كشف نقاط جماعي"، السنة الدراسية) — هذا ليس صف بيانات تلميذ، تجاهله تمامًا ولا تُدرجه كصف بالمصفوفة.
@@ -609,11 +622,17 @@ return {
         Number(r.grade) >= 0 &&
         Number(r.grade) <= 20,
       )
-      .map((r: any) => ({
-        studentName: String(r.studentName).trim(),
-        grade: Number(r.grade),
-        confidence: estimateLineConfidence(String(r.studentName).trim(), Number(r.grade), "grades"),
-      }));
+      .map((r: any) => {
+        const appreciation = typeof r.appreciation === "string" && r.appreciation.trim().length > 0
+          ? r.appreciation.trim().slice(0, 500)
+          : suggestAppreciation(Number(r.grade));
+        return {
+          studentName: String(r.studentName).trim(),
+          grade: Number(r.grade),
+          appreciation,
+          confidence: estimateLineConfidence(String(r.studentName).trim(), Number(r.grade), "grades"),
+        };
+      });
     return { rows, rawText: content };
   } catch (err) {
     logger.warn({ err, type }, "Failed to parse Vision OCR JSON");

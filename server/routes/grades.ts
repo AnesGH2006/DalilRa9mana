@@ -100,13 +100,14 @@ router.post("/grades", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user!.id;
 
-  const { studentId, annee, trimestre, subject, score, gradeType } = req.body as {
+  const { studentId, annee, trimestre, subject, score, gradeType, appreciation } = req.body as {
     studentId?: string;
     annee?: string;
     trimestre?: number;
     subject?: string;
     score?: number;
     gradeType?: string;
+    appreciation?: string;
   };
 
   if (
@@ -142,6 +143,7 @@ router.post("/grades", async (req, res): Promise<void> => {
     subject,
     gradeType: gradeType === "test" || gradeType === "exam" ? gradeType : "general",
     score: String(Math.max(0, Math.min(20, score))),
+    appreciation: typeof appreciation === "string" ? appreciation.trim().slice(0, 500) || null : null,
   }).returning();
 
   if (gradeType === "test" || gradeType === "exam") {

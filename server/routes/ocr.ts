@@ -145,7 +145,7 @@ router.post(
         if (ocrType === "absences" && "justifiedHours" in r) {
           return { ...base, justifiedHours: r.justifiedHours, unjustifiedHours: r.unjustifiedHours };
         }
-        if ("grade" in r) return { ...base, grade: r.grade };
+        if ("grade" in r) return { ...base, grade: r.grade, appreciation: (r as { appreciation?: string }).appreciation ?? null };
         return base;
       });
 
