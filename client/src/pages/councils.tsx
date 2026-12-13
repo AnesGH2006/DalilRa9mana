@@ -57,14 +57,15 @@ type Stats = ReturnType<typeof computeStats>;
 
 /* ───────── Section wrapper ───────── */
 
-function Section({ icon: Icon, title, subtitle, children, delay = 0 }: {
-  icon: React.ElementType; title: string; subtitle?: string; children: React.ReactNode; delay?: number;
+function Section({ id, icon: Icon, title, subtitle, children, delay = 0 }: {
+  id?: string; icon: React.ElementType; title: string; subtitle?: string; children: React.ReactNode; delay?: number;
 }) {
   return (
     <motion.section
+      id={id}
       initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-40px" }}
       transition={{ duration: 0.5, delay }}
-      className="rounded-3xl border bg-card shadow-sm overflow-hidden"
+      className="rounded-3xl border bg-card shadow-sm overflow-hidden scroll-mt-40"
     >
       <div className="px-5 py-4 border-b bg-gradient-to-l from-violet-50 to-indigo-50 dark:from-violet-950/30 dark:to-indigo-950/20 flex items-center gap-3">
         <div className="w-10 h-10 rounded-xl bg-violet-500 flex items-center justify-center shadow-md shadow-violet-200 dark:shadow-violet-900">
@@ -674,16 +675,17 @@ export default function CouncilsPage() {
       transition={{ duration: 0.35 }}
       className="p-6 space-y-6 max-w-7xl mx-auto"
     >
-      {/* Header + filters */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }}>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <ClipboardList className="w-6 h-6 text-violet-500" />
-            مجالس الأقسام
-          </h1>
-          <p className="text-sm text-muted-foreground mt-0.5">عرض تحليلي شامل للنتائج · {annee}</p>
-        </motion.div>
-        <div className="flex gap-2 flex-wrap no-print">
+      {/* Sticky header + filters */}
+      <div className="sticky top-0 z-30 -mx-6 px-6 py-3 bg-background/85 backdrop-blur-md border-b">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }}>
+            <h1 className="text-2xl font-bold flex items-center gap-2">
+              <ClipboardList className="w-6 h-6 text-violet-500" />
+              مجالس الأقسام
+            </h1>
+            <p className="text-sm text-muted-foreground mt-0.5">عرض تحليلي شامل للنتائج · {annee}</p>
+          </motion.div>
+          <div className="flex gap-2 flex-wrap no-print">
           <Select value={trimestre} onValueChange={setTrimestre}>
             <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
             <SelectContent>
@@ -710,7 +712,21 @@ export default function CouncilsPage() {
           <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700" onClick={downloadPptx}>
             <FileBarChart className="w-4 h-4 ms-1" /> PowerPoint
           </Button>
+          </div>
         </div>
+        {/* Quick-jump nav */}
+        <nav className="flex gap-1.5 mt-2 overflow-x-auto pb-1 no-print">
+          {[
+            ["overview", "نظرة عامة"], ["gender", "الجنس"], ["levels", "المستويات"],
+            ["classes", "الأفواج"], ["certs", "الشهادات"], ["subjects", "المواد"],
+            ["analysis", "التحليلات"], ["honors", "المتفوقون"], ["roster", "التلاميذ"],
+          ].map(([id, label]) => (
+            <a key={id} href={`#${id}`}
+              className="shrink-0 px-3 py-1 rounded-full text-xs font-medium bg-muted/70 hover:bg-violet-100 hover:text-violet-700 dark:hover:bg-violet-950/40 transition">
+              {label}
+            </a>
+          ))}
+        </nav>
       </div>
 
       {loading ? (
@@ -722,20 +738,20 @@ export default function CouncilsPage() {
       ) : (
         <>
           {/* 1 — نظرة عامة */}
-          <OverviewKpis rows={rows} t={trimestre} />
+          <div id="overview" className="scroll-mt-40"><OverviewKpis rows={rows} t={trimestre} /></div>
 
           {/* 2+3 — الجنس والمستوى */}
           <div className="grid lg:grid-cols-2 gap-6">
-            <Section icon={Users} title="حسب الجنس" subtitle="مقارنة بين الذكور والإناث">
+            <Section id="gender" icon={Users} title="حسب الجنس" subtitle="مقارنة بين الذكور والإناث">
               <GenderSection rows={rows} t={trimestre} stats={statsResp} />
             </Section>
-            <Section icon={Layers} title="حسب المستوى" subtitle="نسبة النجاح لكل مستوى">
+            <Section id="levels" icon={Layers} title="حسب المستوى" subtitle="نسبة النجاح لكل مستوى">
               <LevelBars rows={rows} t={trimestre} />
             </Section>
           </div>
 
           {/* 4 — الأقسام */}
-          <Section icon={LayoutGrid} title="حسب الأفواج" subtitle={`${groups.length} قسماً — اضغط على أي قسم لعرض الترتيب`}>
+          <Section id="classes" icon={LayoutGrid} title="حسب الأفواج" subtitle={`${groups.length} قسماً — اضغط على أي قسم لعرض الترتيب`}>
             <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
               {groups.map(([key, classRows], i) => (
                 <ClassCouncilCard key={key} classKey={key} rows={classRows} trimestre={trimestre} index={i} />
@@ -745,28 +761,29 @@ export default function CouncilsPage() {
 
           {/* 5+6 — الشهادات والمواد */}
           <div className="grid lg:grid-cols-2 gap-6">
-            <Section icon={GraduationCap} title="توزيع الشهادات" subtitle="توزيع المعدلات على فئات الشهادات">
+            <Section id="certs" icon={GraduationCap} title="توزيع الشهادات" subtitle="توزيع المعدلات على فئات الشهادات">
               <CertificatesDist rows={rows} t={trimestre} />
             </Section>
-            <Section icon={BookOpen} title="نتائج المواد" subtitle="متوسط كل مادة على مستوى المؤسسة">
+            <Section id="subjects" icon={BookOpen} title="نتائج المواد" subtitle="متوسط كل مادة على مستوى المؤسسة">
               <SubjectsChart stats={statsResp} />
             </Section>
           </div>
 
-          {/* 5e — تحليلات متقدمة: تطور الفصول + الغيابات + المتحسنون */}
+          <div id="analysis" className="scroll-mt-40">{/* 5e — تحليلات متقدمة: تطور الفصول + الغيابات + المتحسنون */}
           <div className="grid lg:grid-cols-3 gap-6">
             <TrimesterTrend rows={rows} />
             <AbsenceAnalysis stats={statsResp} />
             <ProgressLeaders rows={rows} />
           </div>
+          </div>
 
           {/* 7+8 — المتفوقون وقائمة التلاميذ */}
           <div className="grid lg:grid-cols-3 gap-6">
-            <Section icon={Trophy} title="المتفوقون" subtitle="أعلى 10 معدلات">
+            <Section id="honors" icon={Trophy} title="المتفوقون" subtitle="أعلى 10 معدلات">
               <HonorsList s={curStats} />
             </Section>
             <div className="lg:col-span-2">
-              <Section icon={Users} title="قائمة التلاميذ" subtitle="جميع التلاميذ مع معدلات الفصول">
+              <Section id="roster" icon={Users} title="قائمة التلاميذ" subtitle="جميع التلاميذ مع معدلات الفصول">
                 <StudentRoster rows={rows} t={trimestre} />
               </Section>
             </div>

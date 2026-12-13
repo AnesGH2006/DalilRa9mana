@@ -1550,6 +1550,50 @@ router.get("/stats/pptx", async (req, res): Promise<void> => {
       pptxFooter(s5, schoolName, periodLabel);
     }
 
+    // ── Slide: smart insights & recommendations ──
+    const insights: string[] = [];
+    const weakestSubj = subjRows.length ? [...subjRows].sort((a, b) => a.avg - b.avg)[0]! : null;
+    const bestSubj = subjRows.length ? [...subjRows].sort((a, b) => b.avg - a.avg)[0]! : null;
+    if (weakestSubj && weakestSubj.avg < 10) {
+      insights.push(`المادة الأضعف: ${weakestSubj.name} بمتوسط ${weakestSubj.avg.toFixed(2)} — تستدعي خطة دعم وموارد إضافية`);
+    }
+    if (bestSubj && bestSubj.avg >= 12) {
+      insights.push(`المادة الأقوى: ${bestSubj.name} بمتوسط ${bestSubj.avg.toFixed(2)} — يمكن الاستفادة من أساليبها في المواد الأخرى`);
+    }
+    if (topAbsent.length && parseFloat(topAbsent[0]![2]) >= 10) {
+      insights.push(`أعلى التلاميذ غياباً: ${topAbsent[0]![0]} (${topAbsent[0]![1]}) بـ ${topAbsent[0]![2]} ساعة — يُنصح بمراسلة الولي`);
+    }
+    if (global.total > 0) {
+      const failPct = ((global.total - global.passed) / global.total) * 100;
+      if (failPct > 30) insights.push(`${failPct.toFixed(0)}% من المقيَّمين راسبين — إطلاق دعم مدرسي مكثف للفصل القادم`);
+      else if (failPct < 10) insights.push(`نسبة رسوب منخفضة (${failPct.toFixed(0)}%) — استمرارية الجهود الحالية`);
+    }
+    // Gender gap from per-gender averages
+    const maleAvgs = all.filter(s => s.sexe === "M").map(s => stuAvg.get(s.id)).filter((x): x is number => x !== undefined);
+    const femaleAvgs = all.filter(s => s.sexe === "F").map(s => stuAvg.get(s.id)).filter((x): x is number => x !== undefined);
+    if (maleAvgs.length && femaleAvgs.length) {
+      const gap = Math.abs(avgOf(maleAvgs)! - avgOf(femaleAvgs)!);
+      if (gap >= 1) insights.push(`فارق أداء بين الجنسين ${gap.toFixed(2)} نقطة — مراجعة أساليب التدريس`);
+    }
+    // Weakest / strongest class
+    if (classRows.length > 1) {
+      const weakestClass = [...classRows].sort((a, b) => a.rate - b.rate)[0]!;
+      const bestClass = [...classRows].sort((a, b) => b.rate - a.rate)[0]!;
+      if (weakestClass.rate < bestClass.rate - 15) {
+        insights.push(`أضعف قسم: ${weakestClass.name} (${weakestClass.rate.toFixed(0)}%) مقابل أقوى قسم ${bestClass.name} (${bestClass.rate.toFixed(0)}%) — فارق ${(bestClass.rate - weakestClass.rate).toFixed(0)}%`);
+      }
+    }
+    if (honors.length === 0 && global.total > 0) insights.push("لا يوجد متفوقون (معدل ≥ 17) هذه السنة — رفع السقف التحفيزي للدرجات العليا");
+    if (insights.length) {
+      const si = pptx.addSlide();
+      pptxTitle(si, "توصيات ذكية", "رؤى آلية مبنية على بيانات هذا العرض", PPTX.AMBER);
+      si.addText(
+        insights.slice(0, 6).map(t => ({ text: t, options: { bullet: { code: "25AA" }, breakLine: true } })),
+        { x: 0.7, y: 1.7, w: 8.6, h: 4.8, fontSize: 15, color: PPTX.SLATE, fontFace: "Arial", valign: "top", lineSpacingMultiple: 1.5 },
+      );
+      pptxFooter(si, schoolName, periodLabel);
+    }
+
     const buf = await pptx.write({ outputType: "nodebuffer" }) as Buffer;
 
     // ── Inject smooth slide transitions (pptxgenjs has no transition API) ──
