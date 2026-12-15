@@ -604,7 +604,7 @@ export default function CouncilsPage() {
   const [niveau, setNiveau] = useState<string>("");
   const [classe, setClasse] = useState<string>("");
   const [trimestre, setTrimestre] = useState<string>("annual");
-  const [annee, setAnnee] = useState<string>("2026-2027");
+  const [annee, setAnnee] = useState<string>("");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -614,7 +614,15 @@ export default function CouncilsPage() {
       .catch(() => {});
   }, []);
 
+  // Available years: current school year + 4 previous
+  const yearOptions = useMemo(() => {
+    const cur = parseInt(annee.slice(0, 4), 10);
+    if (!cur) return annee ? [annee] : [];
+    return Array.from({ length: 5 }, (_, i) => `${cur - i}-${cur - i + 1}`);
+  }, [annee]);
+
   const fetchData = useCallback(async () => {
+    if (!annee) return;
     setLoading(true);
     try {
       const p = new URLSearchParams({ annee });
@@ -686,6 +694,12 @@ export default function CouncilsPage() {
             <p className="text-sm text-muted-foreground mt-0.5">عرض تحليلي شامل للنتائج · {annee}</p>
           </motion.div>
           <div className="flex gap-2 flex-wrap no-print">
+          <Select value={annee} onValueChange={setAnnee}>
+            <SelectTrigger className="w-32"><SelectValue placeholder="السنة" /></SelectTrigger>
+            <SelectContent>
+              {yearOptions.map(y => <SelectItem key={y} value={y}>{y}</SelectItem>)}
+            </SelectContent>
+          </Select>
           <Select value={trimestre} onValueChange={setTrimestre}>
             <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
             <SelectContent>
