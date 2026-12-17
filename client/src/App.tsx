@@ -1248,7 +1248,7 @@ function ReviewPromptDialog() {
       const res = await fetch(`${import.meta.env.BASE_URL}api/reviews`, {
         method: "POST", credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rating, comment: comment || "تجربة استخدام المنصة", audience: user?.memberContext?.role === "parent" ? "parent" : user?.memberContext ? "teacher" : "school" }),
+        body: JSON.stringify({ rating, comment: comment.trim(), audience: user?.memberContext?.role === "parent" ? "parent" : user?.memberContext ? "teacher" : "school" }),
       });
       if (res.ok) { setDone(true); setTimeout(dismiss, 1600); }
     } finally { setSaving(false); }
@@ -1269,7 +1269,7 @@ function ReviewPromptDialog() {
         ) : (
           <>
             <h2 className="text-lg font-extrabold text-slate-900 mb-1">كيف كانت تجربتك مع المنصة؟</h2>
-            <p className="text-sm text-slate-500 mb-4"> 3 أيام — رأيك يساعدنا نحسّن الخدمة</p>
+            <p className="text-sm text-slate-500 mb-4">3 أيام — رأيك بصيغتك يساعدنا نحسّن الخدمة</p>
             <div className="flex justify-center gap-1.5 mb-4" dir="ltr">
               {[1, 2, 3, 4, 5].map(n => (
                 <button key={n} onClick={() => setRating(n)} className="p-1">
@@ -1277,11 +1277,14 @@ function ReviewPromptDialog() {
                 </button>
               ))}
             </div>
-            <textarea value={comment} onChange={e => setComment(e.target.value)} rows={3}
-              placeholder="ملاحظاتك (اختياري)..."
-              className="w-full rounded-xl border px-3 py-2 text-sm mb-4 resize-none" />
+            <textarea value={comment} onChange={e => setComment(e.target.value)} rows={4}
+              placeholder="اكتب رأيك في المنصة... (ماذا أعجبك؟ ماذا نحتاج نحسّن؟)"
+              className="w-full rounded-xl border px-3 py-2 text-sm mb-1 resize-none" />
+            <p className={`text-[11px] mb-3 ${comment.trim().length > 0 && comment.trim().length < 10 ? "text-amber-600" : "text-slate-400"}`}>
+              {comment.trim().length}/1000 — الحد الأدنى 10 أحرف
+            </p>
             <div className="flex gap-2">
-              <Button className="flex-1 font-bold" disabled={saving || comment.trim().length > 0 && comment.trim().length < 10} onClick={submit}>
+              <Button className="flex-1 font-bold" disabled={saving || comment.trim().length < 10} onClick={submit}>
                 {saving ? "جارٍ الإرسال..." : "إرسال التقييم"}
               </Button>
               <Button variant="outline" onClick={dismiss}>لاحقاً</Button>
