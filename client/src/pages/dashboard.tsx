@@ -13,6 +13,7 @@ import {
   Users, UserCheck, UserX, Pencil, School, MapPin, Calendar,
   GraduationCap, TrendingUp, BarChart3, Award, Baby, LayoutDashboard,
   ArrowUpLeft, CalendarOff, FileText, ClipboardList, Settings, CreditCard,
+  HeartHandshake,
 } from "lucide-react";
 import { CountUp } from "@/components/count-up";
 import { DashboardExtras } from "@/components/dashboard-extras";
@@ -821,6 +822,24 @@ export default function Dashboard() {
           )
         )}
       </AnimatePresence>
+
+      {/* دعم التطوير */}
+      <motion.div
+        initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}
+        className="rounded-2xl bg-gradient-to-l from-emerald-50 to-teal-50 dark:from-emerald-950/30 dark:to-teal-950/30 border border-emerald-200/50 dark:border-emerald-800/50 p-5"
+      >
+        <h3 className="font-bold text-emerald-800 dark:text-emerald-300 mb-2 flex items-center gap-2 text-sm">
+          <HeartHandshake className="w-4.5 h-4.5" /> دعم التطوير
+        </h3>
+        <p className="text-xs text-emerald-700/80 dark:text-emerald-400/80 leading-6 mb-3">
+          المنصة متاحة مجاناً للتجربة والاعتماد. إذا وفّرت عليك الوقت وترغب في المساهمة اختيارياً في تغطية تكاليف الخوادم والتطوير،
+          يمكنك الدعم عبر <span className="font-bold">CCP</span> أو <span className="font-bold">Chargily</span> — كل دعم يُحدث فرقاً حقيقياً.
+        </p>
+        <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700 gap-1.5 text-xs h-8"
+          onClick={() => (window.location.href = "/paywall")}>
+          ادعم المنصة
+        </Button>
+      </motion.div>
 
       {/* Edit Dialog */}
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
