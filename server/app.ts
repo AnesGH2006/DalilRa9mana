@@ -11,6 +11,18 @@ import router from "./routes/index.js";
 import { logger } from "./lib/logger.js";
 
 const app: Express = express();
+
+// Redirect old domain to new domain
+app.use((req, res, next) => {
+  const host = (req.headers.host || "").toLowerCase().replace(/:\d+$/, "");
+  if (host === "rafikra9mana.onrender.com") {
+    const target = "https://dalilra9mana.onrender.com" + req.originalUrl;
+    res.redirect(301, target);
+    return;
+  }
+  next();
+});
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const clientDistDir = [
   path.resolve(__dirname, "../public"),
