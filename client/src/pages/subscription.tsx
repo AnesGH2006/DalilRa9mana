@@ -591,6 +591,28 @@ export default function SubscriptionPage() {
       </motion.div>
       </>)}
 
+      {/* دعم التطوير — optional contribution */}
+      <motion.div
+        initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.55 }}
+        className="rounded-2xl bg-gradient-to-l from-emerald-50 to-teal-50 dark:from-emerald-950/30 dark:to-teal-950/30 border border-emerald-200/50 dark:border-emerald-800/50 p-6"
+      >
+        <h3 className="font-bold text-emerald-800 dark:text-emerald-300 mb-2 flex items-center gap-2">
+          <HeartHandshake className="w-5 h-5" /> دعم التطوير
+        </h3>
+        <p className="text-sm text-emerald-700/80 dark:text-emerald-400/80 leading-7 mb-4">
+          المنصة متاحة حالياً للتجربة والاعتماد مجاناً لمساعدة المؤسسات التربوية.
+          إذا وجدت أنها وفّرت عليك الوقت والمجهود وترغب في المساهمة اختيارياً في تغطية تكاليف الخوادم والتطوير المستمر،
+          يمكنك دعمنا عبر <span className="font-bold">CCP</span> أو <span className="font-bold">Chargily</span>.
+          كل دعم يُحدث فرقاً حقيقياً في إبقاء الخدمة سريعة ومستقرة للجميع!
+        </p>
+        <div className="flex gap-2 flex-wrap">
+          <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700 gap-1.5"
+            onClick={() => (window.location.href = "/paywall")}>
+            ادعم عبر CCP أو Chargily
+          </Button>
+        </div>
+      </motion.div>
+
       {/* Info banner */}
       <motion.div
         initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.6 }}
