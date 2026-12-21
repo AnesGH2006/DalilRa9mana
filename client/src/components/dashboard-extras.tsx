@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import {
   CheckCircle2, Circle, Sparkles, Megaphone, Users, BarChart3,
-  MessageCircle, Printer, FileText, Loader2, X, GraduationCap,
+  MessageCircle, Printer, FileText, Loader2, X, GraduationCap, Crown, Zap,
 } from "lucide-react";
 
 const BASE = import.meta.env.BASE_URL;
@@ -28,6 +28,14 @@ export function DashboardExtras({ stats, school }: { stats: SchoolStats | null; 
   const [seeding, setSeeding] = useState(false);
   const [dismissed, setDismissed] = useState(() => localStorage.getItem(SEEN_KEY) === "done");
   const [done, setDone] = useState<Record<string, boolean>>({});
+  const [paymentInfo, setPaymentInfo] = useState<{ active?: boolean; plan?: string; role?: string; trialAvailable?: boolean } | null>(null);
+
+  useEffect(() => {
+    fetch(`${BASE}api/payments/me`, { credentials: "include" })
+      .then(r => (r.ok ? r.json() : null))
+      .then(setPaymentInfo)
+      .catch(() => {});
+  }, []);
 
   const fetchAnnouncements = useCallback(async () => {
     try {
@@ -107,6 +115,41 @@ export function DashboardExtras({ stats, school }: { stats: SchoolStats | null; 
               </Button>
             </div>
           )}
+        </motion.div>
+      )}
+
+      {/* Upgrade plan card — only for inactive/free plans */}
+      {paymentInfo && !paymentInfo.active && paymentInfo.role !== "admin" && paymentInfo.role !== "parent" && (
+        <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}
+          className="rounded-2xl bg-gradient-to-l from-violet-50 to-indigo-50 dark:from-violet-950/30 dark:to-indigo-950/30 border border-violet-200/60 dark:border-violet-800/50 p-5">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+            <div className="flex-1">
+              <h3 className="font-bold text-violet-800 dark:text-violet-300 flex items-center gap-2 mb-1">
+                <Crown className="w-5 h-5" /> طوّر باقتك وافتح الميزات الكاملة
+              </h3>
+              <p className="text-sm text-violet-700/80 dark:text-violet-400/80 leading-6">
+                أنت حالياً على الباقة المجانية.
+                {paymentInfo.trialAvailable
+                  ? " جرّب باقة أساسي أو Pro مجاناً لمدة 15 يوماً، أو اشترك مباشرة عبر CCP/Chargily."
+                  : " اشترك في باقة أساسي أو Pro عبر CCP/Chargily لفتح OCR، الإعلانات، الحضور، والتقارير المتقدمة."}
+              </p>
+            </div>
+            <div className="flex gap-2 shrink-0">
+              {paymentInfo.trialAvailable && (
+                <Link href="/subscription">
+                  <Button size="sm" className="bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white border-0 gap-1.5">
+                    <Zap className="w-3.5 h-3.5" /> جرّب مجاناً 15 يوم
+                  </Button>
+                </Link>
+              )}
+              <Link href="/subscription">
+                <Button size="sm" variant={paymentInfo.trialAvailable ? "outline" : "default"}
+                  className={paymentInfo.trialAvailable ? "gap-1.5" : "bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white border-0 gap-1.5"}>
+                  <Crown className="w-3.5 h-3.5" /> طوّر الباقة
+                </Button>
+              </Link>
+            </div>
+          </div>
         </motion.div>
       )}
 
