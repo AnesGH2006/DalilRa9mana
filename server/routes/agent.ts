@@ -18,6 +18,15 @@ function agentCors(req: Request, res: Response, next: NextFunction) {
 }
 
 // ── Installer download ────────────────────────────────────────────────────────
+// HEAD must not follow the GitHub redirect — availability checks would fail
+// on the cross-origin asset chain. Answer 200 directly.
+router.head("/agent/download", (_req, res) => {
+  res.status(200)
+    .set("Content-Disposition", 'attachment; filename="DalilRa9manaAgent-Setup.exe"')
+    .set("Content-Type", "application/octet-stream")
+    .end();
+});
+
 router.get("/agent/download", (req, res) => {
   // Serve pre-built installer from agent/dist/ if it exists
   const candidates = [
