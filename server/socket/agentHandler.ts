@@ -36,6 +36,36 @@ type FrameWaiter = {
 };
 const screenFrameWaiters = new Map<string, FrameWaiter>();
 
+// shellResult: userId → { resolve, reject, timer }
+// Carries stdout/stderr/exitCode for shellExec commands (taskResult only
+// carries an ok flag, so shell output needs its own waiter).
+type ShellWaiter = {
+  resolve: (v: unknown) => void;
+  reject: (e: Error) => void;
+  timer: ReturnType<typeof setTimeout>;
+};
+const shellResultWaiters = new Map<string, ShellWaiter>();
+
+/**
+ * Wait for the next `agent:shellResult` from the connected agent.
+ * Must be called BEFORE dispatching the shellExec command.
+ */
+export function waitForShellResult(userId: string, timeoutMs = 120_000): Promise<unknown> {
+  const stale = shellResultWaiters.get(userId);
+  if (stale) {
+    clearTimeout(stale.timer);
+    shellResultWaiters.delete(userId);
+    stale.reject(new Error("تم استبدال الأمر السابق بأمر جديد"));
+  }
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      shellResultWaiters.delete(userId);
+      reject(new Error(`انتهت مهلة انتظار نتيجة الأمر (${Math.round(timeoutMs / 1000)}ث)`));
+    }, timeoutMs);
+    shellResultWaiters.set(userId, { resolve, reject, timer });
+  });
+}
+
 /**
  * Send a desktop automation command to the connected agent for a user.
  *
@@ -215,6 +245,12 @@ export function agentHandler(io: SocketIOServer, socket: Socket): void {
 
   // ── Shell result forwarded to web clients ─────────────────────────────────────
   socket.on("agent:shellResult", (result: unknown) => {
+    const waiter = shellResultWaiters.get(userId);
+    if (waiter) {
+      clearTimeout(waiter.timer);
+      shellResultWaiters.delete(userId);
+      waiter.resolve(result);
+    }
     io.to(`control:${userId}`).emit("agent:shellResult", result);
   });
 

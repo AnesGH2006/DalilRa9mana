@@ -151,14 +151,14 @@ export function getToolDefinitions(stage: SchoolStage): OpenAI.Chat.ChatCompleti
     type: "function",
     function: {
       name: "desktop_control_tool",
-      description: "يتحكم في جهاز الحاسوب المحلي الخاص بالمدير عبر وكيل سطح المكتب المتصل. استخدمه للنقر على أزرار الشاشة، كتابة نص، الضغط على مفاتيح النظام، أو أخذ لقطة شاشة. يتطلب أن يكون وكيل سطح المكتب (Python/Electron) متصلاً.",
+      description: "يتحكم في جهاز الحاسوب المحلي الخاص بالمدير عبر وكيل سطح المكتب المتصل. للنقر والكتابة ولقطات الشاشة استخدم click/type/press/hotkey/screenshot. ولأي مهمة على الملفات أو النظام خارج الموقع (تنظيم ملفات Excel، حساب مجاميع، ضغط مجلدات، تشغيل سكربت، فحص ملفات) استخدم action=shell مع command — الأمر يُنفَّذ على جهاز المدير نفسه (Windows: استخدم powershell -Command أو cmd). كما يمكن فتح مسار معين عبر open_path. يتطلب أن يكون وكيل سطح المكتب متصلاً.",
       parameters: {
         type: "object",
         properties: {
           action: {
             type: "string",
-            enum: ["click", "type", "press", "hotkey", "screenshot"],
-            description: "click=نقر بالماوس على إحداثيات، type=كتابة نص، press=ضغط مفتاح، hotkey=اختصار لوحة مفاتيح، screenshot=لقطة شاشة",
+            enum: ["click", "type", "press", "hotkey", "screenshot", "shell", "open_path"],
+            description: "click=نقر بالماوس، type=كتابة نص، press=ضغط مفتاح، hotkey=اختصار، screenshot=لقطة شاشة، shell=تنفيذ أمر على الجهاز، open_path=فتح ملف/مجلد/برنامج",
           },
           x: { type: "number", description: "الإحداثية الأفقية للنقر (مطلوب لـ click)" },
           y: { type: "number", description: "الإحداثية الرأسية للنقر (مطلوب لـ click)" },
@@ -169,6 +169,8 @@ export function getToolDefinitions(stage: SchoolStage): OpenAI.Chat.ChatCompleti
             items: { type: "string" },
             description: "مصفوفة مفاتيح الاختصار مثل: ['ctrl', 'c'] أو ['alt', 'f4'] (مطلوب لـ hotkey)",
           },
+          command: { type: "string", description: "أمر PowerShell/cmd يُنفَّذ على جهاز المدير (مطلوب لـ shell). مثال: powershell -Command \"Get-ChildItem 'C:\\Reports'\"" },
+          path: { type: "string", description: "مسار ملف/مجلد/برنامج لفتحه على جهاز المدير (مطلوب لـ open_path)" },
         },
         required: ["action"],
       },
