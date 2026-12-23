@@ -1,16 +1,14 @@
 import { useState, useEffect, useCallback } from "react";
-import { useLanguage } from "@/contexts/language-provider";
 import { useToast } from "@/hooks/use-toast";
-import { motion, AnimatePresence } from "framer-motion";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { motion } from "framer-motion";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import {
   Bot, Download, Key, Trash2, Copy, Check, Monitor, Wifi,
   FolderSync, Shield, RefreshCw, Plus, CheckCircle2, Circle,
-  Terminal, ExternalLink, AlertTriangle,
+  Terminal, AlertTriangle, Server, Eye, EyeOff, Laptop,
 } from "lucide-react";
 
 const BASE = import.meta.env.BASE_URL;
@@ -21,10 +19,10 @@ const pageVariants = {
 };
 
 const cardVariants = {
-  initial: { opacity: 0, y: 20, scale: 0.98 },
+  initial: { opacity: 0, y: 20 },
   animate: (i: number) => ({
-    opacity: 1, y: 0, scale: 1,
-    transition: { delay: i * 0.08, duration: 0.4 },
+    opacity: 1, y: 0,
+    transition: { delay: i * 0.07, duration: 0.4 },
   }),
 };
 
@@ -39,154 +37,56 @@ interface AgentToken {
 const STEPS = [
   {
     icon: Download,
-    color: "bg-blue-500",
-    titleAr: "حمّل وثبّت الوكيل",
-    descAr: "قم بتنزيل مثبّت وكيل دليل الرقمنة لنظام Windows وشغّله على حاسوب الإدارة.",
+    color: "from-blue-500 to-indigo-600",
+    title: "حمّل وثبّت الوكيل",
+    desc: "نزّل مثبّت Windows وشغّله — لا يحتاج Node.js أو أي أدوات مطوّر.",
   },
   {
-    icon: Terminal,
-    color: "bg-violet-500",
-    titleAr: "اضبط عنوان الخادم",
-    descAr: 'افتح الوكيل ← الإعدادات، وأدخل عنوان هذه المنصة (URL) ليتمكن الوكيل من الاتصال بها.',
+    icon: Server,
+    color: "from-violet-500 to-purple-600",
+    title: "انسخ عنوان الخادم",
+    desc: "عنوان المنصة يظهر في البطاقة أدناه — انسخه بلصقة واحدة.",
   },
   {
     icon: Key,
-    color: "bg-emerald-500",
-    titleAr: "أنشئ رمز وكيل",
-    descAr: "في القسم أدناه، أنشئ رمزاً خاصاً بالجهاز ثم انسخه.",
+    color: "from-emerald-500 to-teal-600",
+    title: "أنشئ رمز وكيل",
+    desc: "سمِّ جهازك وأنشئ رمزاً خاصاً — يُعرض مرة واحدة فقط.",
   },
   {
     icon: Wifi,
-    color: "bg-amber-500",
-    titleAr: "الصق الرمز في الوكيل",
-    descAr: "في شاشة تسجيل الدخول بالوكيل، الصق الرمز وانقر «اتصال» — سيتصل الوكيل فوراً.",
+    color: "from-amber-500 to-orange-600",
+    title: "الصق الرمز في الوكيل",
+    desc: "في شاشة الاتصال بالوكيل: الصق الرابط والرمز ثم «اتصال».",
   },
   {
     icon: FolderSync,
-    color: "bg-cyan-500",
-    titleAr: "حدّد المجلدات المسموح بها",
-    descAr: "في تبويب «الصلاحيات» داخل الوكيل، أضف المجلدات التي يُسمح له بالوصول إليها.",
+    color: "from-cyan-500 to-sky-600",
+    title: "حدّد المجلدات المسموحة",
+    desc: "في تبويب الصلاحيات داخل الوكيل أضف مجلدات التقارير المسموح الوصول إليها.",
   },
 ];
 
 const FEATURES = [
-  { icon: FolderSync, color: "text-cyan-400",   label: "مزامنة ملفات Excel تلقائياً عند اكتشافها" },
-  { icon: Shield,     color: "text-emerald-400", label: "وصول مقيّد بمجلدات محددة فقط" },
-  { icon: Wifi,       color: "text-blue-400",    label: "اتصال دائم عبر WebSocket مع إعادة اتصال تلقائية" },
-  { icon: Monitor,    color: "text-violet-400",  label: "يعمل في الخلفية من علبة النظام (System Tray)" },
-  { icon: Shield,     color: "text-amber-400",   label: "الرمز مشفّر بـ Electron safeStorage" },
-  { icon: RefreshCw,  color: "text-fuchsia-400", label: "تشغيل تلقائي عند بدء تشغيل Windows" },
+  { icon: FolderSync, color: "text-cyan-500",    label: "مزامنة ملفات Excel تلقائياً عند اكتشافها" },
+  { icon: Shield,     color: "text-emerald-500", label: "وصول مقيّد بمجلدات محددة فقط" },
+  { icon: Wifi,       color: "text-blue-500",    label: "اتصال دائم عبر WebSocket مع إعادة اتصال تلقائية" },
+  { icon: Monitor,    color: "text-violet-500",  label: "يعمل في الخلفية من علبة النظام" },
+  { icon: Shield,     color: "text-amber-500",   label: "الرمز مشفّر داخل الوكيل" },
+  { icon: RefreshCw,  color: "text-fuchsia-500", label: "تشغيل تلقائي عند بدء Windows" },
 ];
 
-function AgentDownloadBlock({ base }: { base: string }) {
-  const { toast } = useToast();
-  const [checking, setChecking] = useState(false);
-  const [available, setAvailable] = useState<boolean | null>(null);
-
-  // Check installer availability once on mount
-  useEffect(() => {
-    fetch(`${base}api/agent/download`, { method: "HEAD", credentials: "include" })
-      .then(r => setAvailable(r.ok))
-      .catch(() => setAvailable(false));
-  }, [base]);
-
-  const handleDownload = async () => {
-    setChecking(true);
-    try {
-      // Navigate directly — the server redirects to the hosted installer
-      // (GitHub Releases). A plain navigation avoids CORS issues with an
-      // 80MB+ binary that fetch()+blob cannot read cross-origin.
-      const link = document.createElement("a");
-      link.href = `${base}api/agent/download`;
-      link.rel = "noopener noreferrer";
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-    } catch {
-      toast({ title: "خطأ في الاتصال", description: "تعذّر الوصول إلى الخادم.", variant: "destructive" });
-    } finally {
-      setChecking(false);
-    }
-  };
-
-  const isReady = available === true;
-
-  return (
-    <div className={`rounded-xl border p-5 text-center space-y-3 ${
-      isReady
-        ? "border-blue-500/30 bg-blue-500/5"
-        : "border-amber-500/30 bg-amber-500/5"
-    }`}>
-      {isReady ? (
-        <>
-          <p className="text-sm font-bold">المثبّت جاهز للتنزيل</p>
-          <p className="text-xs text-muted-foreground">
-            ملف تثبيت Windows جاهز — لا يحتاج Node.js أو أي أدوات مطوّر.
-          </p>
-          <button
-            onClick={handleDownload}
-            disabled={checking}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-95 disabled:opacity-60 text-white text-sm font-semibold transition-all shadow-lg shadow-blue-600/30"
-          >
-            <Download className="w-4 h-4" />
-            {checking ? "جارٍ التنزيل…" : "تنزيل الوكيل (Windows 64-bit)"}
-          </button>
-          <p className="text-[11px] text-muted-foreground">Electron · نظام 64-بت · حجم الملف ≈ 80 MB</p>
-        </>
-      ) : (
-        <div className="space-y-4">
-          {/* Icon + heading */}
-          <div className="flex flex-col items-center gap-2 pt-1">
-            <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center">
-              <Monitor className="w-6 h-6 text-amber-400" />
-            </div>
-            <p className="text-sm font-bold">برنامج الوكيل المكتبي</p>
-            <p className="text-xs text-muted-foreground text-center leading-relaxed max-w-xs">
-              يُتيح مزامنة ملفات Excel من حاسوب الإدارة تلقائياً دون رفع يدوي.
-            </p>
-          </div>
-
-          {/* Coming soon pill */}
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/25 text-amber-400 text-xs font-semibold mx-auto">
-            <div className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
-            قريباً — سيتوفر التنزيل المباشر
-          </div>
-
-          {/* What the user should do */}
-          <div className="rounded-lg border border-slate-700/60 bg-slate-900/40 p-3 text-right space-y-2">
-            <p className="text-xs font-semibold text-slate-300">في الوقت الحالي:</p>
-            <ul className="text-xs text-muted-foreground space-y-1.5">
-              <li className="flex items-start gap-2">
-                <span className="text-blue-400 mt-0.5 shrink-0">①</span>
-                أنشئ رمز وكيل من القسم أدناه.
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="text-blue-400 mt-0.5 shrink-0">②</span>
-                تواصل مع مشرف النظام للحصول على البرنامج وتثبيته.
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="text-blue-400 mt-0.5 shrink-0">③</span>
-                أدخل الرمز وعنوان الخادم عند تشغيل البرنامج لأول مرة.
-              </li>
-            </ul>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function CopyButton({ text }: { text: string }) {
+function CopyButton({ text, label }: { text: string; label?: string }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
-    await navigator.clipboard.writeText(text);
+    await navigator.clipboard.writeText(text).catch(() => undefined);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
   return (
-    <Button size="sm" variant="ghost" onClick={copy} className="h-7 px-2 gap-1 text-xs shrink-0">
-      {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-      {copied ? "تم" : "نسخ"}
+    <Button size="sm" variant="outline" onClick={copy} className="gap-1.5 h-8 text-xs">
+      {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+      {copied ? "تم النسخ" : (label ?? "نسخ")}
     </Button>
   );
 }
@@ -197,13 +97,16 @@ export default function AgentSetupPage() {
   const [deviceName, setDeviceName] = useState("");
   const [creating, setCreating] = useState(false);
   const [newToken, setNewToken] = useState<string | null>(null);
+  const [showToken, setShowToken] = useState(false);
   const [revoking, setRevoking] = useState<string | null>(null);
   const [loadingTokens, setLoadingTokens] = useState(true);
+  const [downloading, setDownloading] = useState(false);
+  const [installerReady, setInstallerReady] = useState<boolean | null>(null);
 
   const serverUrl =
     typeof window !== "undefined"
       ? window.location.origin
-      : "https://dalilrakmana.onrender.com";
+      : "https://dalilra9mana.onrender.com";
 
   const fetchTokens = useCallback(async () => {
     setLoadingTokens(true);
@@ -216,6 +119,23 @@ export default function AgentSetupPage() {
   }, []);
 
   useEffect(() => { fetchTokens(); }, [fetchTokens]);
+
+  useEffect(() => {
+    fetch(`${BASE}api/agent/download`, { method: "HEAD", credentials: "include" })
+      .then(r => setInstallerReady(r.ok))
+      .catch(() => setInstallerReady(false));
+  }, []);
+
+  const downloadInstaller = () => {
+    setDownloading(true);
+    const link = document.createElement("a");
+    link.href = `${BASE}api/agent/download`;
+    link.rel = "noopener noreferrer";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => setDownloading(false), 1500);
+  };
 
   const createToken = async () => {
     const name = deviceName.trim();
@@ -231,6 +151,7 @@ export default function AgentSetupPage() {
       if (!res.ok) throw new Error(await res.text());
       const data = await res.json();
       setNewToken(data.token);
+      setShowToken(true);
       setDeviceName("");
       fetchTokens();
       toast({ title: "تم إنشاء الرمز بنجاح", description: "انسخه الآن — لن يُعرض مرة أخرى." });
@@ -268,147 +189,223 @@ export default function AgentSetupPage() {
       variants={pageVariants}
       initial="initial"
       animate="animate"
-      className="min-h-screen bg-[#020d1d] text-slate-100"
+      className="min-h-screen bg-slate-50 dark:bg-slate-950 p-6"
       dir="rtl"
     >
-      <div className="h-11 border-b border-slate-700/80 bg-[#111d2d] px-3">
-        <div className="mx-auto flex h-full max-w-[1600px] items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-slate-300">
-            <div className="flex items-center gap-1.5">
-              <div className="h-3 w-3 rounded-sm bg-red-500/90" />
-              <div className="h-3 w-3 rounded-sm bg-yellow-400/90" />
-              <div className="h-3 w-3 rounded-sm bg-green-500/90" />
-            </div>
-            <div className="ml-2 flex items-center gap-2 text-xs">
-              <span className="text-slate-300">Gmail</span>
-              <span className="text-slate-500">YouTube</span>
-              <span className="text-slate-500">Maps</span>
-            </div>
-          </div>
+      <div className="max-w-5xl mx-auto space-y-6">
 
-          <div className="flex flex-1 items-center justify-center px-4">
-            <div className="flex w-full max-w-[760px] items-center gap-2 rounded-md border border-slate-700/70 bg-[#1b2d43] px-2 py-1.5 text-xs text-slate-300">
-              <span className="text-sky-300">🔒</span>
-              <span className="truncate">{serverUrl}</span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 text-slate-300">
-            <div className="h-8 w-8 rounded-full bg-slate-700/80" />
-            <div className="h-8 w-8 rounded-full bg-slate-700/80" />
-            <div className="h-8 w-8 rounded-full bg-slate-700/80" />
-          </div>
-        </div>
-      </div>
-
-      <div className="relative min-h-[calc(100vh-44px)] bg-[#020d1d] px-4 pb-10 pt-6">
-        <div className="absolute inset-0 opacity-25" style={{
-          backgroundImage: "radial-gradient(circle at 1px 1px, rgba(96,165,250,0.12) 1px, transparent 0)",
-          backgroundSize: "22px 22px",
-        }} />
-
-        <div className="relative mx-auto max-w-[1100px]">
-          <div className="rounded-2xl border border-blue-500/20 bg-[#081b30]/95 p-5 shadow-[0_20px_60px_rgba(1,8,20,0.5)]">
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <button
-                type="button"
-                onClick={() => navigator.clipboard.writeText(serverUrl).catch(() => undefined)}
-                className="inline-flex items-center gap-2 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-3 py-2 text-sm font-bold text-cyan-200 hover:bg-cyan-500/15"
-              >
-                <Copy className="h-4 w-4" />
-                نسخ الرابط
-              </button>
-
-              <div className="flex items-center gap-3">
-                <div className="text-xl font-bold text-white">Windows</div>
-                <div className="flex h-11 w-11 items-center justify-center rounded-lg border border-slate-600 bg-slate-700/60 text-slate-200">
-                  <Monitor className="h-6 w-6" />
-                </div>
+        {/* ── Hero ─────────────────────────────────────────── */}
+        <motion.div variants={cardVariants} custom={0}
+          className="rounded-3xl bg-gradient-to-l from-indigo-600 via-violet-600 to-purple-600 p-8 text-white shadow-xl shadow-violet-500/20">
+          <div className="flex flex-col md:flex-row md:items-center gap-6">
+            <div className="flex-1">
+              <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-bold mb-3">
+                <Bot className="w-3.5 h-3.5" /> وكيل سطح المكتب
               </div>
-            </div>
-
-            <div className="rounded-2xl border border-slate-700/70 bg-[#0b1f33] p-5 text-center">
-              <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-xl border border-amber-400/30 bg-amber-500/10 text-amber-300">
-                <Monitor className="h-8 w-8" />
-              </div>
-              <h2 className="text-3xl font-bold text-white">برنامج الوكيل</h2>
-              <p className="mx-auto mt-3 max-w-xl text-base leading-8 text-slate-300">
-                يُثبت على جهازك المحلي ليتولى المزامنة، التشغيل الآلي، وإدارة الملفات من الحاسوب.
+              <h1 className="text-3xl font-black mb-2">وكيل دليل الرقمنة</h1>
+              <p className="text-white/80 text-sm leading-7 max-w-xl">
+                برنامج Windows يعمل على حاسوب الإدارة: يربط المنصة بجهازك ليراقب مجلدات
+                التقارير، يزامن ملفات Excel تلقائياً، وينفّذ المهام بدون رفع يدوي.
               </p>
-
-              <div className="mt-5 flex justify-center">
-                <button
-                  type="button"
-                  onClick={async () => {
-                    try {
-                      const res = await fetch(`${BASE}api/agent/download`, { method: "HEAD", credentials: "include" });
-                      if (!res.ok) {
-                        const data = await fetch(`${BASE}api/agent/download`, { credentials: "include" }).then(r => r.json().catch(() => ({}))).catch(() => ({}));
-                        toast({
-                          title: "المثبّت غير متوفر",
-                          description: data?.message || "يجب بناء المثبّت أولاً على جهاز Windows ثم إعداده للتنزيل.",
-                          variant: "destructive",
-                        });
-                        return;
-                      }
-
-                      const link = document.createElement("a");
-                      link.href = `${BASE}api/agent/download?download=1`;
-                      link.download = "DalilRa9manaAgent-Setup.exe";
-                      link.rel = "noopener noreferrer";
-                      document.body.appendChild(link);
-                      link.click();
-                      link.remove();
-                    } catch {
-                      toast({
-                        title: "تعذّر بدء التنزيل",
-                        description: "لم يتمكن التطبيق من الوصول إلى ملف المثبّت. حاول مرة أخرى لاحقاً.",
-                        variant: "destructive",
-                      });
-                    }
-                  }}
-                  className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-base font-bold text-slate-900 shadow-lg shadow-amber-500/25 transition hover:bg-amber-300 active:scale-[0.99]"
-                >
-                  <Download className="h-5 w-5" />
-                  تثبيت الوكيل
-                </button>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {FEATURES.slice(0, 3).map(f => (
+                  <span key={f.label} className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-semibold">
+                    <f.icon className="w-3 h-3" /> {f.label}
+                  </span>
+                ))}
               </div>
             </div>
-
-            <div className="mt-5 rounded-xl border border-slate-700/70 bg-[#0d1d2d] p-4">
-              <div className="mb-2 text-right text-sm font-bold text-slate-200">عنوان الخادم</div>
-              <div className="flex items-center gap-2 rounded-lg border border-slate-700 bg-[#091a2d] px-2 py-2">
-                <button
-                  type="button"
-                  onClick={() => navigator.clipboard.writeText(serverUrl).catch(() => undefined)}
-                  className="flex h-9 w-9 items-center justify-center rounded-md bg-slate-700/80 text-slate-100 hover:bg-slate-600"
-                  aria-label="Copy server URL"
-                >
-                  <Copy className="h-4 w-4" />
-                </button>
-                <span className="flex-1 overflow-hidden text-ellipsis text-right text-sm text-slate-100">{serverUrl}</span>
+            <div className="shrink-0 flex flex-col items-center gap-3">
+              <div className="w-24 h-24 rounded-3xl bg-white/10 border border-white/20 flex items-center justify-center">
+                <Laptop className="w-12 h-12 text-white" />
               </div>
-            </div>
-
-            <div className="mt-5 grid gap-2 text-right text-sm text-slate-200/90">
-              {[
-                "يُنشئ اتصالاً آمنًا مع المنصة",
-                "يتابع الملفات والمجلدات المسموح بها فقط",
-                "يعمل في الخلفية دون تدخل يدوي",
-              ].map((item) => (
-                <div key={item} className="flex items-center justify-end gap-2">
-                  <span>{item}</span>
-                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-cyan-500/20 text-[10px] text-cyan-300">✓</span>
-                </div>
-              ))}
+              <Button
+                onClick={downloadInstaller}
+                disabled={downloading || installerReady === false}
+                className="bg-white text-indigo-700 hover:bg-indigo-50 font-bold gap-2 px-6"
+              >
+                <Download className="w-4 h-4" />
+                {downloading ? "جارٍ التحضير…" : "تحميل المثبّت"}
+              </Button>
+              <p className="text-[11px] text-white/60">Windows · ~80 MB · بدون متطلبات إضافية</p>
             </div>
           </div>
+        </motion.div>
+
+        {installerReady === false && (
+          <motion.div variants={cardVariants} custom={1}
+            className="rounded-2xl border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 p-4 flex items-center gap-3">
+            <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0" />
+            <p className="text-sm text-amber-800 dark:text-amber-300">
+              المثبّت غير متوفر حالياً — حاول لاحقاً أو تواصل مع الدعم.
+            </p>
+          </motion.div>
+        )}
+
+        {/* ── Steps ────────────────────────────────────────── */}
+        <motion.div variants={cardVariants} custom={1}>
+          <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 mb-3 flex items-center gap-2">
+            <CheckCircle2 className="w-5 h-5 text-emerald-500" /> خطوات الإعداد — 5 دقائق
+          </h2>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            {STEPS.map((s, i) => (
+              <motion.div key={s.title} variants={cardVariants} custom={i + 2}
+                className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 relative overflow-hidden">
+                <div className={`absolute top-0 right-0 left-0 h-1 bg-gradient-to-l ${s.color}`} />
+                <div className="flex items-center gap-2 mb-2">
+                  <span className="text-[10px] font-black text-slate-400">{i + 1}</span>
+                  <div className={`w-8 h-8 rounded-xl bg-gradient-to-br ${s.color} flex items-center justify-center shadow`}>
+                    <s.icon className="w-4 h-4 text-white" />
+                  </div>
+                </div>
+                <p className="font-bold text-sm text-slate-800 dark:text-slate-100 mb-1">{s.title}</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-5">{s.desc}</p>
+              </motion.div>
+            ))}
+          </div>
+        </motion.div>
+
+        <div className="grid gap-6 lg:grid-cols-2">
+          {/* ── Server URL ─────────────────────────────────── */}
+          <motion.div variants={cardVariants} custom={3}>
+            <Card className="border-0 shadow-lg h-full">
+              <CardContent className="p-5">
+                <h3 className="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2 mb-3">
+                  <Server className="w-4 h-4 text-indigo-500" /> عنوان الخادم
+                </h3>
+                <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-3 py-2.5 flex items-center gap-2">
+                  <span className="flex-1 truncate text-sm font-mono text-slate-700 dark:text-slate-200 text-left" dir="ltr">
+                    {serverUrl}
+                  </span>
+                  <CopyButton text={serverUrl} label="نسخ" />
+                </div>
+                <p className="text-[11px] text-slate-400 mt-2">
+                  الصقه في إعدادات الوكيل بعد التثبيت — هذا هو عنوان هذه المنصة.
+                </p>
+              </CardContent>
+            </Card>
+          </motion.div>
+
+          {/* ── Features ───────────────────────────────────── */}
+          <motion.div variants={cardVariants} custom={4}>
+            <Card className="border-0 shadow-lg h-full">
+              <CardContent className="p-5">
+                <h3 className="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2 mb-3">
+                  <Shield className="w-4 h-4 text-emerald-500" /> ماذا يستطيع الوكيل؟
+                </h3>
+                <ul className="space-y-2">
+                  {FEATURES.map(f => (
+                    <li key={f.label} className="flex items-center gap-2.5 text-sm text-slate-600 dark:text-slate-300">
+                      <f.icon className={`w-4 h-4 ${f.color} shrink-0`} />
+                      {f.label}
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          </motion.div>
         </div>
 
-        <div className="absolute bottom-4 right-4 text-right text-[11px] leading-4 text-slate-400">
-          <div className="text-slate-200">Activate Windows</div>
-          <div>Go to Settings to activate Windows.</div>
-        </div>
+        {/* ── Tokens ───────────────────────────────────────── */}
+        <motion.div variants={cardVariants} custom={5}>
+          <Card className="border-0 shadow-lg">
+            <CardContent className="p-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                <h3 className="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                  <Key className="w-4 h-4 text-amber-500" /> رموز الأجهزة
+                  <Badge variant="secondary" className="text-[10px]">{tokens.length}</Badge>
+                </h3>
+                <div className="flex items-center gap-2">
+                  <Input
+                    value={deviceName}
+                    onChange={e => setDeviceName(e.target.value)}
+                    onKeyDown={e => e.key === "Enter" && createToken()}
+                    placeholder="اسم الجهاز (مثال: حاسوب المدير)"
+                    className="h-9 w-56 text-sm"
+                  />
+                  <Button onClick={createToken} disabled={creating || !deviceName.trim()} className="gap-1.5 h-9">
+                    <Plus className="w-4 h-4" />
+                    {creating ? "…" : "إنشاء رمز"}
+                  </Button>
+                </div>
+              </div>
+
+              {/* New token reveal */}
+              {newToken && (
+                <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}
+                  className="mb-4 rounded-xl border-2 border-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 p-4">
+                  <p className="text-sm font-bold text-emerald-700 dark:text-emerald-300 mb-2 flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4" /> الرمز الجديد — انسخه الآن، لن يظهر مرة أخرى
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <code className="flex-1 rounded-lg bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800 px-3 py-2 text-sm font-mono text-slate-800 dark:text-slate-100 break-all" dir="ltr">
+                      {showToken ? newToken : "••••••••••••••••••••••••••••••••"}
+                    </code>
+                    <Button size="sm" variant="outline" onClick={() => setShowToken(v => !v)} className="h-9">
+                      {showToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </Button>
+                    <CopyButton text={newToken} label="نسخ الرمز" />
+                    <Button size="sm" variant="ghost" onClick={() => setNewToken(null)} className="h-9 text-xs">
+                      إخفاء
+                    </Button>
+                  </div>
+                </motion.div>
+              )}
+
+              {/* Tokens list */}
+              {loadingTokens ? (
+                <p className="text-sm text-slate-400 py-4 text-center">جارٍ التحميل…</p>
+              ) : tokens.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center">
+                  <Circle className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
+                  <p className="text-sm text-slate-500">لا توجد رموز بعد — أنشئ أول رمز لربط جهاز.</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {tokens.map(t => (
+                    <motion.div key={t.id} layout
+                      className="flex items-center justify-between rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 px-4 py-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shrink-0">
+                          <Monitor className="w-4 h-4 text-white" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-bold text-sm text-slate-800 dark:text-slate-100 truncate">{t.deviceName}</p>
+                          <p className="text-[11px] text-slate-400">
+                            أُنشئ {fmtDate(t.createdAt)}
+                            {t.lastSeenAt && ` · آخر اتصال ${fmtDate(t.lastSeenAt)}`}
+                          </p>
+                        </div>
+                      </div>
+                      <Button
+                        size="sm" variant="ghost"
+                        onClick={() => revokeToken(t.id)}
+                        disabled={revoking === t.id}
+                        className="text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 gap-1.5"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        {revoking === t.id ? "…" : "إلغاء"}
+                      </Button>
+                    </motion.div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </motion.div>
+
+        {/* ── Requirements ─────────────────────────────────── */}
+        <motion.div variants={cardVariants} custom={6}>
+          <div className="rounded-2xl bg-slate-800 dark:bg-slate-900 p-5 flex flex-col sm:flex-row items-start sm:items-center gap-3">
+            <Terminal className="w-5 h-5 text-emerald-400 shrink-0" />
+            <p className="text-sm text-slate-300 leading-6">
+              <span className="font-bold text-white">متطلبات:</span> جهاز Windows 10/11 ·
+              صلاحيات مسؤول عند التثبيت · اتصال إنترنت دائم بالمنصة.
+              الوكيل لا ينفّذ أي أمر غير مصرّح به — فقط المهام المعتمدة من الخادم.
+            </p>
+          </div>
+        </motion.div>
+
       </div>
     </motion.div>
   );
