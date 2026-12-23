@@ -93,26 +93,15 @@ function AgentDownloadBlock({ base }: { base: string }) {
   const handleDownload = async () => {
     setChecking(true);
     try {
-      const res = await fetch(`${base}api/agent/download`, { credentials: "include" });
-      if (res.ok) {
-        // Trigger real file download
-        const blob = await res.blob();
-        const url  = URL.createObjectURL(blob);
-        const a    = document.createElement("a");
-        a.href     = url;
-        a.download = "DalilRa9manaAgent-Setup.exe";
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-      } else {
-        const data = await res.json().catch(() => ({}));
-        toast({
-          title: "المثبّت غير متوفر",
-          description: data?.message || "لم يتم بناء المثبّت بعد. يجب بناؤه من جهاز Windows.",
-          variant: "destructive",
-        });
-      }
+      // Navigate directly — the server redirects to the hosted installer
+      // (GitHub Releases). A plain navigation avoids CORS issues with an
+      // 80MB+ binary that fetch()+blob cannot read cross-origin.
+      const link = document.createElement("a");
+      link.href = `${base}api/agent/download`;
+      link.rel = "noopener noreferrer";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
     } catch {
       toast({ title: "خطأ في الاتصال", description: "تعذّر الوصول إلى الخادم.", variant: "destructive" });
     } finally {

@@ -24,9 +24,19 @@
     "directories": {
       "output": "dist"
     },
-    "files": ["src/**/*", "assets/**/*"],
+    "files": [
+      "src/**/*",
+      "assets/**/*"
+    ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "assets/icon.ico"
     },
     "nsis": {
@@ -37,5 +47,8 @@
       "runAfterFinish": true,
       "installerHeaderIcon": "assets/icon.ico"
     }
+  },
+  "allowScripts": {
+    "electron@34.0.0": true
   }
 }

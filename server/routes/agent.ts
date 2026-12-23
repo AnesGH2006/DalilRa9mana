@@ -30,10 +30,8 @@ router.get("/agent/download", (req, res) => {
   if (found) {
     res.download(found, "DalilRa9manaAgent-Setup.exe");
   } else {
-    res.status(503).json({
-      error: "installer_not_built",
-      message: "المثبّت غير متوفر بعد. يجب بناؤه من جهاز Windows أولاً عبر: cd agent && npm install && npm run build:win",
-    });
+    // Installer is hosted on GitHub Releases (too large for the repo/Render disk)
+    res.redirect(302, "https://github.com/AnesGH2006/DalilRa9mana/releases/download/agent-v1.0.0/DalilRa9manaAgent-Setup.exe");
   }
 });
 
