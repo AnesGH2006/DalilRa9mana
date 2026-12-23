@@ -12,10 +12,11 @@
  * The agent must be connected at /agent-socket with a valid token.
  */
 import { sendDesktopCommand, waitForScreenFrame, waitForShellResult } from "../../socket/agentHandler.js";
+import { getUserGeminiKey } from "../groq-key.js";
 import { logger } from "../logger.js";
 
 export interface DesktopControlInput {
-  action: "click" | "type" | "press" | "hotkey" | "screenshot" | "shell" | "open_path";
+  action: "click" | "type" | "press" | "hotkey" | "screenshot" | "shell" | "open_path" | "see_screen";
   x?: number;
   y?: number;
   text?: string;
@@ -23,6 +24,7 @@ export interface DesktopControlInput {
   keys?: string[];
   command?: string;
   path?: string;
+  query?: string;
 }
 
 export async function desktopControlTool(
@@ -119,6 +121,48 @@ export async function desktopControlTool(
         };
       }
 
+      // ── See screen — REAL VISION via Gemini ─────────────────────────────────
+      // Captures the screen, sends the actual image to Gemini vision, and
+      // returns an Arabic description + pixel coordinates of a target element.
+      // This is what makes UI automation actually work — the LLM finally
+      // "sees" the desktop instead of guessing coordinates blindly.
+      case "see_screen": {
+        const query = (input.query ?? "").trim();
+        const framePromise = waitForScreenFrame(userId, 30_000);
+        await sendDesktopCommand(userId, "screenCapture", {}, 30_000).catch(() => {
+          // screenCapture may not emit taskResult before screenFrame — ignore
+        });
+        const raw = await framePromise;
+        const frame = parseScreenFrame(raw);
+        if (!frame.dataUrl) {
+          return { ok: false, action: "see_screen", error: "لم تصل صورة الشاشة من الوكيل" };
+        }
+        const vision = await analyzeScreenWithGemini(userId, frame.dataUrl, frame.screenWidth, frame.screenHeight, query);
+        if (!vision.ok) {
+          return { ok: false, action: "see_screen", error: vision.error };
+        }
+        const t = vision.target;
+        return {
+          ok: true,
+          action: "see_screen",
+          query: query || null,
+          description: vision.description,
+          screen: { width: frame.screenWidth, height: frame.screenHeight },
+          target: t
+            ? {
+                label: t.label,
+                // Pixel coordinates on the real screen (normalized 0-1000 → px)
+                x: Math.round((t.x / 1000) * frame.screenWidth),
+                y: Math.round((t.y / 1000) * frame.screenHeight),
+                confidence: t.confidence,
+              }
+            : null,
+          message: t
+            ? `الوصف: ${vision.description} — الهدف "${t.label}" عند (${Math.round((t.x / 1000) * frame.screenWidth)}, ${Math.round((t.y / 1000) * frame.screenHeight)}) بثقة ${Math.round(t.confidence * 100)}%`
+            : `الوصف: ${vision.description}`,
+        };
+      }
+
       // ── Open a file/folder/app path on the user's PC ────────────────────────
       case "open_path": {
         const p = input.path?.trim();
@@ -133,5 +177,106 @@ export async function desktopControlTool(
   } catch (err: any) {
     logger.error(err, `desktop_control_tool failed: ${action}`);
     return { ok: false, action, error: err.message || "فشل تنفيذ الإجراء" };
+  }
+}
+
+// ── Screen-frame parsing ──────────────────────────────────────────────────────
+// The Electron agent emits { dataUrl, screenWidth, screenHeight }; the Python
+// agent may emit a raw base64 string. Normalize both into { dataUrl, w, h }.
+function parseScreenFrame(raw: unknown): { dataUrl: string; screenWidth: number; screenHeight: number } {
+  const fallback = { dataUrl: "", screenWidth: 1920, screenHeight: 1080 };
+  if (typeof raw !== "string" || !raw) return fallback;
+  try {
+    const obj = JSON.parse(raw);
+    if (obj && typeof obj === "object") {
+      const dataUrl = String(obj.dataUrl ?? obj.image ?? obj.frame ?? "");
+      const screenWidth = Number(obj.screenWidth ?? obj.width ?? 0) || fallback.screenWidth;
+      const screenHeight = Number(obj.screenHeight ?? obj.height ?? 0) || fallback.screenHeight;
+      return { dataUrl, screenWidth, screenHeight };
+    }
+  } catch { /* not JSON — treat as raw base64/dataUrl */ }
+  // raw may be "data:image/...;base64,..." or plain base64
+  const dataUrl = raw.startsWith("data:") ? raw : `data:image/jpeg;base64,${raw}`;
+  return { dataUrl, ...fallback };
+}
+
+// ── Gemini vision analysis ────────────────────────────────────────────────────
+// Sends the actual screenshot to Gemini and asks for an Arabic description
+// plus normalized (0-1000) coordinates of a target element.
+async function analyzeScreenWithGemini(
+  userId: string,
+  dataUrl: string,
+  screenWidth: number,
+  screenHeight: number,
+  query: string,
+): Promise<
+  | { ok: true; description: string; target: { label: string; x: number; y: number; confidence: number } | null }
+  | { ok: false; error: string }
+> {
+  const apiKey = await getUserGeminiKey(userId);
+  if (!apiKey) {
+    return { ok: false, error: "لا يوجد مفتاح Gemini — أضفه من إعدادات المساعد أو مفاتيح OCR" };
+  }
+
+  const mimeMatch = dataUrl.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,/);
+  const mimeType = mimeMatch?.[1] ?? "image/png";
+  const base64 = dataUrl.replace(/^data:[^;]+;base64,/, "");
+  if (!base64) return { ok: false, error: "صورة الشاشة فارغة" };
+
+  const prompt = [
+    "You are analyzing a screenshot of a Windows desktop.",
+    `The screenshot is a scaled capture; the real screen is ${screenWidth}x${screenHeight} pixels.`,
+    "Describe what is visible in Arabic (1-3 short sentences).",
+    query
+      ? `The user wants to: "${query}". Locate the UI element needed for this task (button, field, menu item, icon).`
+      : "No specific target — just describe the screen.",
+    "Return ONLY valid JSON with this shape:",
+    '{"description":"...","target":{"label":"short Arabic label","x":0-1000,"y":0-1000,"confidence":0.0-1.0}|null}',
+    "Coordinates must be normalized: x and y between 0 and 1000 relative to the FULL screenshot image (0,0 = top-left corner, 1000,1000 = bottom-right). Give the CENTER point of the target element. If no clear target exists, set target to null.",
+  ].join("\n");
+
+  try {
+    const res = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{
+            parts: [
+              { text: prompt },
+              { inline_data: { mime_type: mimeType, data: base64 } },
+            ],
+          }],
+          generationConfig: { responseMimeType: "application/json", temperature: 0.1 },
+        }),
+      },
+    );
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg = body?.error?.message ?? `Gemini HTTP ${res.status}`;
+      return { ok: false, error: `فشل تحليل الصورة: ${msg}` };
+    }
+    const text = body?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+    let parsed: any = {};
+    try { parsed = JSON.parse(text); } catch { parsed = { description: text }; }
+
+    const target = parsed?.target && typeof parsed.target === "object"
+      ? {
+          label: String(parsed.target.label ?? "هدف"),
+          x: Math.max(0, Math.min(1000, Number(parsed.target.x) || 0)),
+          y: Math.max(0, Math.min(1000, Number(parsed.target.y) || 0)),
+          confidence: Math.max(0, Math.min(1, Number(parsed.target.confidence ?? 0.5))),
+        }
+      : null;
+
+    return {
+      ok: true,
+      description: String(parsed?.description ?? text ?? "تم تحليل الشاشة"),
+      target,
+    };
+  } catch (err: any) {
+    logger.error(err, "analyzeScreenWithGemini failed");
+    return { ok: false, error: `خطأ في الاتصال بـ Gemini: ${err.message}` };
   }
 }

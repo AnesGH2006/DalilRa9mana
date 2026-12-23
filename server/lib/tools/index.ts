@@ -157,8 +157,8 @@ export function getToolDefinitions(stage: SchoolStage): OpenAI.Chat.ChatCompleti
         properties: {
           action: {
             type: "string",
-            enum: ["click", "type", "press", "hotkey", "screenshot", "shell", "open_path"],
-            description: "click=نقر بالماوس، type=كتابة نص، press=ضغط مفتاح، hotkey=اختصار، screenshot=لقطة شاشة، shell=تنفيذ أمر على الجهاز، open_path=فتح ملف/مجلد/برنامج",
+            enum: ["see_screen", "click", "type", "press", "hotkey", "screenshot", "shell", "open_path"],
+            description: "see_screen=تحليل مرئي حقيقي للشاشة عبر Gemini (يرجع وصفاً + إحداثيات الهدف) — استخدمه دائماً قبل النقر، click=نقر بالماوس، type=كتابة نص، press=ضغط مفتاح، hotkey=اختصار، screenshot=لقطة خام، shell=تنفيذ أمر على الجهاز، open_path=فتح ملف/مجلد/برنامج",
           },
           x: { type: "number", description: "الإحداثية الأفقية للنقر (مطلوب لـ click)" },
           y: { type: "number", description: "الإحداثية الرأسية للنقر (مطلوب لـ click)" },
@@ -169,6 +169,7 @@ export function getToolDefinitions(stage: SchoolStage): OpenAI.Chat.ChatCompleti
             items: { type: "string" },
             description: "مصفوفة مفاتيح الاختصار مثل: ['ctrl', 'c'] أو ['alt', 'f4'] (مطلوب لـ hotkey)",
           },
+          query: { type: "string", description: "ما الذي تبحث عنه في الشاشة (مطلوب لـ see_screen). مثال: 'زر الإرسال'، 'حقل رسالة انستقرام'، 'أيقونة الإعدادات'" },
           command: { type: "string", description: "أمر PowerShell/cmd يُنفَّذ على جهاز المدير (مطلوب لـ shell). مثال: powershell -Command \"Get-ChildItem 'C:\\Reports'\"" },
           path: { type: "string", description: "مسار ملف/مجلد/برنامج لفتحه على جهاز المدير (مطلوب لـ open_path)" },
         },
