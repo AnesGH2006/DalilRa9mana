@@ -112,7 +112,9 @@ export default function AgentSetupPage() {
   useEffect(() => {
     fetch(`${BASE}api/agent/download`, { method: "HEAD", credentials: "include" })
       .then(r => setInstallerReady(r.ok))
-      .catch(() => setInstallerReady(false));
+      // Redirect to GitHub release may fail CORS on HEAD — assume available,
+      // the actual download uses plain navigation which follows redirects fine.
+      .catch(() => setInstallerReady(true));
   }, []);
 
   const fetchTokens = useCallback(async () => {
@@ -127,33 +129,12 @@ export default function AgentSetupPage() {
 
   useEffect(() => { fetchTokens(); }, [fetchTokens]);
 
-  const handleDownload = async () => {
+  const handleDownload = () => {
     setChecking(true);
-    try {
-      const res = await fetch(`${BASE}api/agent/download`, { credentials: "include" });
-      if (res.ok) {
-        const blob = await res.blob();
-        const url  = URL.createObjectURL(blob);
-        const a    = document.createElement("a");
-        a.href     = url;
-        a.download = "DalilRa9manaAgent-Setup.exe";
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-      } else {
-        const data = await res.json().catch(() => ({}));
-        toast({
-          title: "المثبّت غير متوفر",
-          description: data?.message || "لم يتم بناء ملف التثبيت بعد على الخادم.",
-          variant: "destructive",
-        });
-      }
-    } catch {
-      toast({ title: "خطأ في الاتصال", description: "تعذّر الوصول إلى الخادم.", variant: "destructive" });
-    } finally {
-      setChecking(false);
-    }
+    // Plain navigation: server serves the local file when present, otherwise
+    // redirects to the GitHub release asset — the browser downloads it directly.
+    window.location.assign(`${BASE}api/agent/download?download=1`);
+    setTimeout(() => setChecking(false), 3000);
   };
 
   const createToken = async () => {
@@ -288,7 +269,16 @@ export default function AgentSetupPage() {
                     <div className="mx-auto flex max-w-md items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-right">
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
                       <p className="text-xs leading-5 text-amber-200">
-                        ملف التثبيت غير موجود على الخادم حالياً. تأكد من نشر مجلد <code className="font-mono">agent/dist</code> مع التطبيق.
+                        تعذّر الوصول لملف التثبيت. حاول مرة أخرى لاحقاً أو حمّله مباشرة من{" "}
+                        <a
+                          href="https://github.com/AnesGH2006/DalilRa9mana/releases/latest"
+                          target="_blank"
+                          rel="noreferrer"
+                          className="underline"
+                        >
+                          صفحة الإصدارات
+                        </a>
+                        .
                       </p>
                     </div>
                   )}

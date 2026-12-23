@@ -18,6 +18,12 @@ function agentCors(req: Request, res: Response, next: NextFunction) {
 }
 
 // ── Installer download ────────────────────────────────────────────────────────
+// Pre-built installer published as a GitHub release asset. Used as fallback when
+// the file is not present locally (e.g. git-based deployments where agent/dist
+// is gitignored).
+const GITHUB_INSTALLER_URL =
+  "https://github.com/AnesGH2006/DalilRa9mana/releases/latest/download/DalilRa9manaAgent-Setup.exe";
+
 router.get("/agent/download", (req, res) => {
   // Serve pre-built installer from agent/dist/ if it exists
   const candidates = [
@@ -30,10 +36,7 @@ router.get("/agent/download", (req, res) => {
   if (found) {
     res.download(found, "DalilRa9manaAgent-Setup.exe");
   } else {
-    res.status(503).json({
-      error: "installer_not_built",
-      message: "المثبّت غير متوفر بعد. يجب بناؤه من جهاز Windows أولاً عبر: cd agent && npm install && npm run build:win",
-    });
+    res.redirect(GITHUB_INSTALLER_URL);
   }
 });
 
