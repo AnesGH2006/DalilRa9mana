@@ -103,6 +103,10 @@ export default function AgentSetupPage() {
   const [loadingTokens, setLoadingTokens] = useState(true);
   const [downloading, setDownloading] = useState(false);
   const [installerReady, setInstallerReady] = useState<boolean | null>(null);
+  const [taskText, setTaskText] = useState("");
+  const [taskRunning, setTaskRunning] = useState(false);
+  const [taskSteps, setTaskSteps] = useState<{ label: string; ok?: boolean }[]>([]);
+  const [taskFinal, setTaskFinal] = useState("");
 
   const serverUrl =
     typeof window !== "undefined"
@@ -206,6 +210,75 @@ export default function AgentSetupPage() {
     }
   };
 
+  const SUGGESTED_TASKS = [
+    "ادخل يوتيوب وابحث عن Valorant",
+    "افتح كروم ودوّر على آخر أخبار الرياضة",
+    "نظّم ملفاتي في مجلد Documents — رتّب حسب النوع والتاريخ",
+    "شوف سطح مكتبي الحين وقلّي وش مفتوح",
+    "احسب مساحة الملفات في مجلد Downloads",
+  ];
+
+  const runTask = async (text?: string) => {
+    const task = (text ?? taskText).trim();
+    if (!task || taskRunning) return;
+    setTaskRunning(true);
+    setTaskSteps([]);
+    setTaskFinal("");
+    try {
+      const res = await fetch(`${BASE}api/assistant/run`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ messages: [{ role: "user", content: task }] }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error((data as { error?: string }).error || `HTTP ${res.status}`);
+      }
+      const reader = res.body!.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const chunks = buf.split("\n\n");
+        buf = chunks.pop() ?? "";
+        for (const chunk of chunks) {
+          let evtName = "";
+          let dataStr = "";
+          for (const line of chunk.split("\n")) {
+            if (line.startsWith("event: ")) evtName = line.slice(7).trim();
+            if (line.startsWith("data: ")) dataStr = line.slice(6).trim();
+          }
+          if (!dataStr) continue;
+          let data: any;
+          try { data = JSON.parse(dataStr); } catch { continue; }
+          if (evtName === "step") {
+            if (data.type === "final") {
+              setTaskFinal(data.content ?? "");
+            } else if (data.type === "tool_call") {
+              setTaskSteps(prev => [...prev, { label: data.tool_label || data.tool || "أداة" }]);
+            } else if (data.type === "tool_result") {
+              setTaskSteps(prev => {
+                const next = [...prev];
+                const idx = next.map(s => s.ok).lastIndexOf(undefined);
+                if (idx >= 0) next[idx] = { ...next[idx], ok: data.success !== false };
+                return next;
+              });
+            }
+          } else if (evtName === "error") {
+            setTaskFinal(`❌ ${data.message || "خطأ غير متوقع"}`);
+          }
+        }
+      }
+    } catch (err: any) {
+      setTaskFinal(`❌ ${err.message || "تعذّر تنفيذ المهمة — تأكد أن الوكيل متصل ولديك اشتراك فعّال."}`);
+    } finally {
+      setTaskRunning(false);
+    }
+  };
+
   const fmtDate = (iso: string) => {
     try { return new Date(iso).toLocaleDateString("ar-DZ"); }
     catch { return iso; }
@@ -268,6 +341,80 @@ export default function AgentSetupPage() {
             </p>
           </motion.div>
         )}
+
+        {/* ── AI Task console ──────────────────────────────── */}
+        <motion.div variants={cardVariants} custom={1}>
+          <Card className="border-0 shadow-lg overflow-hidden">
+            <div className="bg-gradient-to-l from-indigo-600 via-violet-600 to-purple-600 px-5 py-4">
+              <h3 className="font-bold text-white flex items-center gap-2">
+                <Bot className="w-5 h-5" /> أوامر مباشرة للوكيل
+              </h3>
+              <p className="text-white/75 text-xs mt-1">
+                اكتب أي مهمة بالعربي — الوكيل ينفذها على جهازك مباشرة (يتطلب اتصال الوكيل + اشتراك فعّال).
+              </p>
+            </div>
+            <CardContent className="p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row gap-2">
+                <Input
+                  value={taskText}
+                  onChange={e => setTaskText(e.target.value)}
+                  onKeyDown={e => e.key === "Enter" && !e.shiftKey && runTask()}
+                  placeholder="مثال: ادخل يوتيوب وابحث عن Valorant…"
+                  className="flex-1 h-11 text-sm"
+                  disabled={taskRunning}
+                />
+                <Button
+                  onClick={() => runTask()}
+                  disabled={taskRunning || !taskText.trim()}
+                  className="h-11 px-6 bg-gradient-to-l from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white gap-2"
+                >
+                  {taskRunning ? (
+                    <><span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" /> ينفّذ…</>
+                  ) : (
+                    <><Bot className="w-4 h-4" /> نفّذ المهمة</>
+                  )}
+                </Button>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {SUGGESTED_TASKS.map(t => (
+                  <button
+                    key={t}
+                    onClick={() => { setTaskText(t); runTask(t); }}
+                    disabled={taskRunning}
+                    className="rounded-full border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/40 px-3 py-1.5 text-[11px] font-medium text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition disabled:opacity-50"
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+
+              {(taskSteps.length > 0 || taskRunning || taskFinal) && (
+                <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 p-4 space-y-2">
+                  <p className="text-[11px] font-bold text-slate-400 flex items-center gap-1.5">
+                    <span className={`w-2 h-2 rounded-full ${taskRunning ? "bg-amber-400 animate-pulse" : "bg-emerald-400"}`} />
+                    {taskRunning ? "الوكيل ينفّذ المهمة…" : "انتهى التنفيذ"}
+                  </p>
+                  {taskSteps.map((s, i) => (
+                    <div key={i} className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                      {s.ok === undefined
+                        ? <span className="w-3 h-3 rounded-full border-2 border-indigo-300 border-t-indigo-600 animate-spin shrink-0" />
+                        : s.ok
+                          ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                          : <AlertTriangle className="w-3.5 h-3.5 text-red-500 shrink-0" />}
+                      <span>{s.label}</span>
+                    </div>
+                  ))}
+                  {taskFinal && (
+                    <div className="mt-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-3 text-sm text-slate-700 dark:text-slate-200 whitespace-pre-wrap leading-7">
+                      {taskFinal}
+                    </div>
+                  )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </motion.div>
 
         {/* ── Steps ────────────────────────────────────────── */}
         <motion.div variants={cardVariants} custom={1}>
