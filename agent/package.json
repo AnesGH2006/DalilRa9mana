@@ -1,6 +1,6 @@
 {
   "name": "dalil-ra9mana-agent",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Dalil Ra9mana school management desktop agent for Windows",
   "main": "src/main.js",
   "private": true,

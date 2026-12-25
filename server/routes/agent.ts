@@ -40,7 +40,7 @@ router.get("/agent/download", (req, res) => {
     res.download(found, "DalilRa9manaAgent-Setup.exe");
   } else {
     // Installer is hosted on GitHub Releases (too large for the repo/Render disk)
-    res.redirect(302, "https://github.com/AnesGH2006/DalilRa9mana/releases/download/agent-v1.0.0/DalilRa9manaAgent-Setup.exe");
+    res.redirect(302, "https://github.com/AnesGH2006/DalilRa9mana/releases/download/agent-v1.1.0/DalilRa9manaAgent-Setup.exe");
   }
 });
 
