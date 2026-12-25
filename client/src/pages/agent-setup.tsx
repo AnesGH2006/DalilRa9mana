@@ -99,6 +99,7 @@ export default function AgentSetupPage() {
   const [newToken, setNewToken] = useState<string | null>(null);
   const [showToken, setShowToken] = useState(false);
   const [revoking, setRevoking] = useState<string | null>(null);
+  const [pinging, setPinging] = useState<string | null>(null);
   const [loadingTokens, setLoadingTokens] = useState(true);
   const [downloading, setDownloading] = useState(false);
   const [installerReady, setInstallerReady] = useState<boolean | null>(null);
@@ -159,6 +160,32 @@ export default function AgentSetupPage() {
       toast({ title: "خطأ", description: err.message, variant: "destructive" });
     } finally {
       setCreating(false);
+    }
+  };
+
+  const pingAgent = async (id: string) => {
+    setPinging(id);
+    try {
+      const res = await fetch(`${BASE}api/agent/command`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agentTokenId: id, action: "syncData", payload: {} }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        toast({ title: "الوكيل يستجيب", description: "الاتصال يعمل — الأوامر تصل للجهاز." });
+      } else {
+        toast({
+          title: "الوكيل لا يستجيب",
+          description: data?.message || data?.error || "تأكد أن تطبيق الوكيل شغال ومسجل الدخول.",
+          variant: "destructive",
+        });
+      }
+    } catch {
+      toast({ title: "خطأ في الاتصال", description: "تعذر الوصول للخادم.", variant: "destructive" });
+    } finally {
+      setPinging(null);
     }
   };
 
@@ -377,15 +404,27 @@ export default function AgentSetupPage() {
                           </p>
                         </div>
                       </div>
-                      <Button
-                        size="sm" variant="ghost"
-                        onClick={() => revokeToken(t.id)}
-                        disabled={revoking === t.id}
-                        className="text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 gap-1.5"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        {revoking === t.id ? "…" : "إلغاء"}
-                      </Button>
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          size="sm" variant="outline"
+                          onClick={() => pingAgent(t.id)}
+                          disabled={pinging === t.id}
+                          className="gap-1.5 h-8 text-xs"
+                          title="اختبار الاتصال بالوكيل"
+                        >
+                          <Wifi className={`w-3.5 h-3.5 ${pinging === t.id ? "animate-pulse" : ""}`} />
+                          {pinging === t.id ? "…" : "اختبار"}
+                        </Button>
+                        <Button
+                          size="sm" variant="ghost"
+                          onClick={() => revokeToken(t.id)}
+                          disabled={revoking === t.id}
+                          className="text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 gap-1.5"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          {revoking === t.id ? "…" : "إلغاء"}
+                        </Button>
+                      </div>
                     </motion.div>
                   ))}
                 </div>
