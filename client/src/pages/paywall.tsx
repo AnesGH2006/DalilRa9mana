@@ -41,7 +41,7 @@ const FEATURES = {
     "الاشتراك والتفعيل لكل أعضاء المؤسسة",
   ],
   pro: [
-    "كل ميزات الباقة الأساسية (2000 دج)",
+    "كل ميزات الباقة الأساسية (1000 دج)",
     "الإحصاء الشامل للمؤسسة (Census)",
     "التقارير الرسمية للاختبارات وقوائم التفويج",
     "استيراد الجداول من FET",
@@ -101,7 +101,7 @@ const FAQ = [
   { q: "متى يتفعّل اشتراكي؟", a: "فور تأكيد الدفع عبر Chargily، أو خلال مراجعة طلب CCP (عادة خلال 24 ساعة)." },
   { q: "خُصم المبلغ ولم يتفعّل اشتراكي، ماذا أفعل؟", a: "لا تدفع مرة ثانية. انتظر بضع دقائق ثم حدّث الصفحة، وإن استمر الأمر فتواصل مع الدعم وأرسل رقم العملية الظاهر في عنوان صفحة العودة." },
   { q: "هل يُجدَّد الاشتراك تلقائياً؟", a: "لا. الاشتراك لسنة واحدة، ولن يُخصم منك أي مبلغ آخر دون أن تدفع بنفسك." },
-  { q: "ما الفرق بين Basic و Pro؟", a: "Basic (2000 دج) يشمل كل الميزات ما عدا: الإحصاء الشامل، التقارير الرسمية للاختبارات، FET، والتقرير العام RGF. Pro (3000 دج) يشملها جميعاً." },
+  { q: "ما الفرق بين Basic و Pro؟", a: "Basic (1000 دج) يشمل كل الميزات ما عدا: الإحصاء الشامل، التقارير الرسمية للاختبارات، FET، والتقرير العام RGF. Pro (1500 دج) يشملها جميعاً." },
 ];
 
 /* Inline icons (no extra dependency). 24x24 stroke icons. */
@@ -368,6 +368,28 @@ export default function PaywallScreen() {
     }
   }
 
+  async function activateFree(plan: string) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await fetch(`${BASE}api/payments/complimentary`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ plan }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(data.error ?? "تعذر تفعيل الباقة");
+      setNotice("تم تفعيل الباقة بنجاح.");
+      await load();
+    } catch (e: any) {
+      setError(e?.message ?? "تعذر تفعيل الباقة");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function startTrial(plan: "basic" | "pro" | "staff") {
     setTrialBusy(plan);
     setError("");
@@ -427,8 +449,8 @@ export default function PaywallScreen() {
   const stageRequired = me?.role === "owner";
   const stageReady = !stageRequired || stageConfigured;
   const chargilyOn = me?.chargilyEnabled !== false;
-  const parentPrice = me?.prices.parent ?? 500;
-  const staffPrice = me?.prices.staff ?? 1000;
+  const parentPrice = me?.prices.parent ?? 0;
+  const staffPrice = me?.prices.staff ?? 500;
 
   return (
     <div dir="rtl" className="pw-root">
@@ -529,23 +551,31 @@ export default function PaywallScreen() {
               badge={<><Icon name="users" />ولي الأمر (Parent)</>}
               price={
                 <>
-                  <div><span className="pw-price">{parentPrice.toLocaleString("en-US")}</span><span className="pw-unit">دج / سنة</span></div>
-                  <div className="pw-month">{perMonth(parentPrice)}</div>
+                  <div><span className="pw-price">{parentPrice === 0 ? "مجاني" : parentPrice.toLocaleString("en-US")}</span><span className="pw-unit">{parentPrice === 0 ? "" : "دج / سنة"}</span></div>
+                  <div className="pw-month">{parentPrice === 0 ? "بدون اشتراك" : perMonth(parentPrice)}</div>
                   <div className="pw-sub">متابعة مسار التلميذ</div>
                 </>
               }
               features={FEATURES.parent}
               footer={
                 <>
-                  {chargilyOn && (
-                    <button type="button" className="pw-btn" disabled={busy || !parentOption || !stageReady || stageSaving} onClick={() => parentOption && void pay(parentOption.amountDzd)}>
-                      {stageRequired && !stageReady ? "اختر المرحلة أولاً" : busy ? "جارٍ التحويل…" : parentOption ? "الدفع عبر Chargily" : "غير متاحة لهذا الحساب"}
+                  {parentOption && parentOption.amountDzd === 0 ? (
+                    <button type="button" className="pw-btn" disabled={busy || !stageReady || stageSaving} onClick={() => void activateFree("parent")}>
+                      {stageRequired && !stageReady ? "اختر المرحلة أولاً" : busy ? "جارٍ التفعيل…" : "تفعيل مجاني"}
                     </button>
-                  )}
-                  {parentOption && (
-                    <button type="button" className={chargilyOn ? "pw-btn pw-btn-outline" : "pw-btn"} disabled={!stageReady || stageSaving} onClick={() => openCcp("parent")}>
-                      دفع عبر CCP · {parentOption.amountDzd.toLocaleString("en-US")} دج
-                    </button>
+                  ) : (
+                    <>
+                      {chargilyOn && (
+                        <button type="button" className="pw-btn" disabled={busy || !parentOption || !stageReady || stageSaving} onClick={() => parentOption && void pay(parentOption.amountDzd)}>
+                          {stageRequired && !stageReady ? "اختر المرحلة أولاً" : busy ? "جارٍ التحويل…" : parentOption ? "الدفع عبر Chargily" : "غير متاحة لهذا الحساب"}
+                        </button>
+                      )}
+                      {parentOption && (
+                        <button type="button" className={chargilyOn ? "pw-btn pw-btn-outline" : "pw-btn"} disabled={!stageReady || stageSaving} onClick={() => openCcp("parent")}>
+                          دفع عبر CCP · {parentOption.amountDzd.toLocaleString("en-US")} دج
+                        </button>
+                      )}
+                    </>
                   )}
                   {!parentOption && <div className="pw-note">غير متاحة لحساب يدير مؤسسة. يشترك الولي بحسابه الشخصي.</div>}
                   <div className="pw-note">لديك رمز المدرسة؟ <a className="pw-link" href={`${BASE}parent-register`}>سجّل كولي أمر</a></div>
@@ -614,8 +644,8 @@ export default function PaywallScreen() {
                 schoolOptions.length > 0 ? (
                   <>
                     <div className="pw-note" style={{ textAlign: "right" }}>
-                      <b>Basic (2000 دج):</b> كل الميزات ما عدا الإحصاء الشامل، التقارير الرسمية للاختبارات، FET، RGF.
-                      <br /><b>Pro (3000 دج):</b> كل شيء بدون استثناء.
+                      <b>Basic (1000 دج):</b> كل الميزات ما عدا الإحصاء الشامل، التقارير الرسمية للاختبارات، FET، RGF.
+                      <br /><b>Pro (1500 دج):</b> كل شيء بدون استثناء.
                     </div>
                     {schoolOptions.map(option => (
                       <div key={option.plan} style={{ display: "grid", gap: 8 }}>
@@ -670,8 +700,8 @@ export default function PaywallScreen() {
                 <tr style={{ background: "#f8fafc", textAlign: "right" }}>
                   <th style={{ padding: "10px 14px", fontWeight: 700, color: "#64748b" }}>الميزة</th>
                   <th style={{ padding: "10px 14px", fontWeight: 800, color: "#0f172a" }}>مجانية</th>
-                  <th style={{ padding: "10px 14px", fontWeight: 800, color: "#0f172a" }}>Basic · 2000 دج</th>
-                  <th style={{ padding: "10px 14px", fontWeight: 800, color: "#7c3aed" }}>Pro · 3000 دج</th>
+                  <th style={{ padding: "10px 14px", fontWeight: 800, color: "#0f172a" }}>Basic · 1000 دج</th>
+                  <th style={{ padding: "10px 14px", fontWeight: 800, color: "#7c3aed" }}>Pro · 1500 دج</th>
                 </tr>
               </thead>
               <tbody>

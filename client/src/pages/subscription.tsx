@@ -119,6 +119,27 @@ export default function SubscriptionPage() {
     }
   }
 
+  async function activateComplimentary(planKey: string) {
+    setCheckoutBusy(planKey);
+    setCheckoutError("");
+    try {
+      const response = await fetch(`${import.meta.env.BASE_URL}api/payments/complimentary`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ plan: planKey }),
+      });
+      const payload = (await response.json()) as { error?: string };
+      if (!response.ok) throw new Error(payload.error ?? "تعذر تفعيل الباقة");
+      setTrialMessage("تم تفعيل باقة ولي الأمر مجاناً لمدة سنة.");
+      await loadPaymentInfo();
+    } catch (error) {
+      setCheckoutError(error instanceof Error ? error.message : "تعذر تفعيل الباقة");
+    } finally {
+      setCheckoutBusy(null);
+    }
+  }
+
   const formatDzd = (value: number) => String(value).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
   const staffPrice = paymentInfo?.prices?.staff ?? STAFF_PLAN_PRICE_DZD;
   const parentPrice = paymentInfo?.prices?.parent ?? PARENT_PLAN_PRICE_DZD;
@@ -153,7 +174,7 @@ export default function SubscriptionPage() {
     {
       key: "basic",
       name: "قياسي",
-      price: "1 500",
+      price: "1 000",
       priceNote: null,
       period: "سنة",
       icon: Star,
@@ -174,7 +195,7 @@ export default function SubscriptionPage() {
     {
       key: "pro",
       name: "Pro",
-      price: "3 000",
+      price: "1 500",
       priceNote: null,
       period: "سنة",
       icon: Zap,
@@ -233,7 +254,7 @@ export default function SubscriptionPage() {
         "تنبيهات الغياب والتأخر",
         "إشعارات المؤسسة",
       ],
-      cta: isCurrentPlan(PARENT_PLAN) ? "اشتراكك فعال" : "اشترك الآن",
+      cta: isCurrentPlan(PARENT_PLAN) ? "اشتراكك فعال" : (parentPrice === 0 ? "تفعيل مجاني" : "اشترك الآن"),
       ctaVariant: "default" as const,
       current: isCurrentPlan(PARENT_PLAN),
       popular: false,
@@ -440,7 +461,10 @@ export default function SubscriptionPage() {
                       if (plan.key === "basic") return startCheckout(plan.key, PAID_PLAN_PRICES_DZD.basic);
                       if (plan.key === "pro") return startCheckout(plan.key, PAID_PLAN_PRICES_DZD.pro);
                       if (plan.key === STAFF_PLAN) return startCheckout(plan.key, staffOption?.amountDzd ?? STAFF_PLAN_PRICE_DZD);
-                      if (plan.key === PARENT_PLAN) return startCheckout(plan.key, parentOption?.amountDzd ?? PARENT_PLAN_PRICE_DZD);
+                      if (plan.key === PARENT_PLAN) {
+                        if ((parentOption?.amountDzd ?? PARENT_PLAN_PRICE_DZD) === 0) return activateComplimentary(PARENT_PLAN);
+                        return startCheckout(plan.key, parentOption?.amountDzd ?? PARENT_PLAN_PRICE_DZD);
+                      }
                       if (plan.key === "institution") return startCheckout(plan.key, 0);
                     }}
                     className={`w-full py-4 font-bold text-xs rounded-xl shadow-md transition-all ${
@@ -566,8 +590,8 @@ export default function SubscriptionPage() {
             <Star className="w-4 h-4 text-white" />
           </div>
           <div>
-            <p className="text-sm font-bold text-emerald-700 dark:text-emerald-300">قياسي — 1 500 دج / سنة</p>
-            <p className="text-xs text-muted-foreground">125 دج / شهر</p>
+            <p className="text-sm font-bold text-emerald-700 dark:text-emerald-300">قياسي — 1 000 دج / سنة</p>
+            <p className="text-xs text-muted-foreground">83 دج / شهر</p>
           </div>
         </div>
         <div className="rounded-xl border bg-violet-50/50 dark:bg-violet-950/20 border-violet-200/50 dark:border-violet-800/50 px-4 py-3 flex items-center gap-3">
@@ -575,8 +599,8 @@ export default function SubscriptionPage() {
             <Zap className="w-4 h-4 text-white" />
           </div>
           <div>
-            <p className="text-sm font-bold text-violet-700 dark:text-violet-300">Pro — 3 000 دج / سنة</p>
-            <p className="text-xs text-muted-foreground">250 دج / شهر — الأنسب للمؤسسات التعليمية</p>
+            <p className="text-sm font-bold text-violet-700 dark:text-violet-300">Pro — 1 500 دج / سنة</p>
+            <p className="text-xs text-muted-foreground">125 دج / شهر — الأنسب للمؤسسات التعليمية</p>
           </div>
         </div>
         <div className="rounded-xl border bg-amber-50/50 dark:bg-amber-950/20 border-amber-200/50 dark:border-amber-800/50 px-4 py-3 flex items-center gap-3">

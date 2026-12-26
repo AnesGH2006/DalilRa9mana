@@ -29,7 +29,7 @@ export function requireProPlan(req: Request, res: Response, next: NextFunction):
   if (plan === "pro" && status === "active" && unexpired) { next(); return; }
 
   res.status(403).json({
-    error: "هذه الميزة تتطلب باقة Pro (3000 دج/سنة)",
+    error: "هذه الميزة تتطلب باقة Pro (1500 دج/سنة)",
     requiredPlan: "pro",
     priceDzd: 3000,
     proOnlyPrefixes: [...PRO_ONLY_PREFIXES],

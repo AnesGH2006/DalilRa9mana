@@ -80,7 +80,7 @@ export default function WhatsAppPage() {
         <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="text-3xl font-black">واتساب وأولياء الأمور</h1>
-            <p className="text-muted-foreground">إشعارات فورية، دعوات التسجيل، واشتراك 500 دج</p>
+            <p className="text-muted-foreground">إشعارات فورية، دعوات التسجيل، واشتراك مجاني لولي الأمر</p>
           </div>
           <Button variant="outline" onClick={loadStatus}><RefreshCw className="h-4 w-4" /> تحديث الحالة</Button>
         </motion.div>
@@ -94,7 +94,7 @@ export default function WhatsAppPage() {
             <p className="mt-2 text-xs text-muted-foreground">{status?.whatsappConfigured ? "WhatsApp Cloud API / Gateway مضبوط" : "سيتم استخدام SMS إن توفر"}</p>
           </CardContent></Card>
           <Card><CardHeader className="pb-2"><CardTitle className="text-sm">تنبيهات تلقائية</CardTitle></CardHeader><CardContent className="text-sm text-muted-foreground">غياب يومي، نقاط الفروض والاختبارات، ورسائل أولياء الأمور.</CardContent></Card>
-          <Card><CardHeader className="pb-2"><CardTitle className="text-sm">دعوة الاشتراك</CardTitle></CardHeader><CardContent className="text-sm text-muted-foreground">رابط تسجيل ولي الأمر مع اشتراك 500 دج/سنة.</CardContent></Card>
+          <Card><CardHeader className="pb-2"><CardTitle className="text-sm">دعوة الاشتراك</CardTitle></CardHeader><CardContent className="text-sm text-muted-foreground">رابط تسجيل ولي الأمر مع اشتراك مجاني/سنة.</CardContent></Card>
         </div>
 
         <div className="grid gap-6 lg:grid-cols-2">

@@ -1792,7 +1792,7 @@ function LoginScreen() {
             تسجيل الدخول عبر حساب Google • آمن ومشفر
           </motion.p>
           <motion.p className="text-[11px] text-muted-foreground/70 mt-2" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.8 }}>
-            باقات مرنة: ولي الأمر 500 دج/سنة • الأستاذ 1000 دج/سنة • المؤسسة من 2000 دج/سنة
+            باقات مرنة: ولي الأمر مجاني • الأستاذ 500 دج/سنة • المؤسسة من 1000 دج/سنة
           </motion.p>
         </motion.div>
       </motion.div>

@@ -8,7 +8,7 @@ import { db, paymentsTable, paymentRequestsTable, schoolInfoTable, usersTable } 
 import { CCP_ACCOUNT, PAID_PLAN_PRICES_DZD, STAFF_PLAN, STAFF_PLAN_PRICE_DZD, PARENT_PLAN, PARENT_PLAN_PRICE_DZD } from "../../shared/subscription.js";
 import { isSchoolStage } from "../../shared/school-stage.js";
 import { generateActivationBatch, redeemActivationCode } from "../services/activationCodeService.js";
-import { activateFreePlan, activatePaidPlanTrial, completeDemoPayment, createDemoCheckout, createChargilyCheckout, settleChargilyPayment, verifyChargilySignature, verifyChargilyCheckout, PAID_PLAN_TRIAL_DAYS } from "../services/paymentService.js";
+import { activateComplimentaryPlan, activateFreePlan, activatePaidPlanTrial, completeDemoPayment, createDemoCheckout, createChargilyCheckout, settleChargilyPayment, verifyChargilySignature, verifyChargilyCheckout, PAID_PLAN_TRIAL_DAYS } from "../services/paymentService.js";
 import {
   hasOwnStaffSubscription,
 } from "../middlewares/staffAccess.js";
@@ -143,6 +143,23 @@ router.get("/payments/me", async (req, res): Promise<void> => {
       parent: PARENT_PLAN_PRICE_DZD,
     },
   });
+});
+
+// POST /api/payments/complimentary — activate a free-of-charge plan (e.g. parent) without payment.
+router.post("/payments/complimentary", async (req, res): Promise<void> => {
+  if (!requireAuth(req, res)) return;
+  const plan = String(req.body?.plan ?? "");
+  if (plan !== PARENT_PLAN) {
+    res.status(400).json({ error: "هذه الباقة غير متاحة مجاناً" });
+    return;
+  }
+  const options = await purchaseOptions(req);
+  if (!options.some(o => o.plan === plan)) {
+    res.status(403).json({ error: "هذه الباقة غير متاحة لهذا الحساب" });
+    return;
+  }
+  await activateComplimentaryPlan(req.user!.id, plan);
+  res.json({ success: true, plan });
 });
 
 router.post("/payments/trial", async (req, res): Promise<void> => {

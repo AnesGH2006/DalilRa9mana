@@ -28,10 +28,13 @@ function requireAllowedAmount(amountDzd: number): number {
 import { STAFF_PLAN, PARENT_PLAN } from "../middlewares/staffAccess.js";
 
 function paidPlanForAmount(amountDzd: number): string | null {
-  if (amountDzd === 500) return PARENT_PLAN;                 // "parent"
-  if (amountDzd === 1000 || amountDzd === 2000) return STAFF_PLAN; // "staff" (2000 kept for legacy payments)
-  if (amountDzd === 1500 || amountDzd === PAID_PLAN_PRICES_DZD.basic) return "basic";
-  if (amountDzd === 3000 || amountDzd === 7000 || amountDzd === PAID_PLAN_PRICES_DZD.pro) return "pro";
+  // New pricing: staff 500, basic 1000, pro 1500. Parent is free (no payment).
+  // Legacy amounts kept for in-flight payments: staff 1000/2000, pro 3000/7000.
+  if (amountDzd === 500) return STAFF_PLAN;                            // "staff"
+  if (amountDzd === PAID_PLAN_PRICES_DZD.basic) return "basic";       // 1000
+  if (amountDzd === PAID_PLAN_PRICES_DZD.pro) return "pro";           // 1500
+  if (amountDzd === 2000) return STAFF_PLAN;                          // legacy staff
+  if (amountDzd === 3000 || amountDzd === 7000) return "pro";         // legacy pro
   return null;
 }
 
@@ -205,6 +208,18 @@ export async function verifyChargilyCheckout(checkoutId: string, userId: string)
   await settleChargilyPayment({ reference: checkoutId, status: "paid" });
   return { paid: true };
 }
+export async function activateComplimentaryPlan(userId: string, plan: string): Promise<void> {
+  const now = new Date();
+  await db.update(usersTable)
+    .set({
+      subscriptionStatus: "active",
+      subscriptionPlan: plan,
+      subscriptionExpiresAt: new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000),
+      updatedAt: now,
+    })
+    .where(eq(usersTable.id, userId));
+}
+
 export async function createDemoCheckout(userId: string, returnUrl: string, requestedAmountDzd = DEFAULT_AMOUNT_DZD) {
   const amountDzd = requireAllowedAmount(requestedAmountDzd);
   const [payment] = await db.insert(paymentsTable).values({
