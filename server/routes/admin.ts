@@ -1,4 +1,6 @@
 import { Router, type IRouter, type Request, type Response } from "express";
+import crypto from "crypto";
+import { getSessionId, getSession, updateSession } from "../lib/auth.js";
 import { db, pageViewsTable, paymentRequestsTable, paymentsTable, schoolInfoTable, schoolMembersTable, sessionsTable, usersTable } from "../../shared/db.js";
 import { desc, eq, gt, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { PARENT_PLAN, STAFF_PLAN } from "../middlewares/staffAccess.js";
@@ -35,9 +37,60 @@ function isAdmin(req: Request): boolean {
   return req.isAuthenticated() && req.user?.role === "admin";
 }
 
+/** Admin panel data routes additionally require the session password unlock. */
+function panelGuard(req: Request, res: Response): boolean {
+  if (!isAdmin(req)) { res.status(403).json({ error: "Forbidden" }); return false; }
+  if (req.adminUnlocked !== true) { res.status(403).json({ error: "admin_locked", message: "إدخال كلمة مرور لوحة الإدارة مطلوب" }); return false; }
+  return true;
+}
+
+const ADMIN_PANEL_PASSWORD = process.env.ADMIN_PANEL_PASSWORD || "1234AlaaGH";
+
+// ── Admin panel password gate ────────────────────────────────────────────────
+// POST /api/admin/unlock — verify the panel password and flag this session.
+const unlockAttempts = new Map<string, { count: number; lockedUntil: number }>();
+router.post("/admin/unlock", async (req: Request, res: Response): Promise<void> => {
+  if (!isAdmin(req)) { res.status(403).json({ error: "Forbidden" }); return; }
+  const ip = String(req.ip ?? "unknown");
+  const attempt = unlockAttempts.get(ip);
+  if (attempt && attempt.lockedUntil > Date.now()) {
+    res.status(429).json({ error: "محاولات كثيرة — حاول لاحقاً" });
+    return;
+  }
+  const password = String(req.body?.password ?? "");
+  const expected = Buffer.from(ADMIN_PANEL_PASSWORD, "utf8");
+  const given = Buffer.from(password, "utf8");
+  const ok = expected.length === given.length && crypto.timingSafeEqual(expected, given);
+  if (!ok) {
+    const count = (attempt?.count ?? 0) + 1;
+    unlockAttempts.set(ip, { count, lockedUntil: count >= 5 ? Date.now() + 5 * 60 * 1000 : 0 });
+    res.status(401).json({ error: "كلمة المرور غير صحيحة" });
+    return;
+  }
+  unlockAttempts.delete(ip);
+  const sid = getSessionId(req);
+  const session = sid ? await getSession(sid) : null;
+  if (sid && session) await updateSession(sid, { ...session, adminUnlocked: true });
+  res.json({ unlocked: true });
+});
+
+// GET /api/admin/session — panel state for the admin page.
+router.get("/admin/session", (req: Request, res: Response): void => {
+  res.json({ isAdmin: isAdmin(req), unlocked: req.adminUnlocked === true });
+});
+
+// POST /api/admin/lock — clear the unlock flag.
+router.post("/admin/lock", async (req: Request, res: Response): Promise<void> => {
+  if (!isAdmin(req)) { res.status(403).json({ error: "Forbidden" }); return; }
+  const sid = getSessionId(req);
+  const session = sid ? await getSession(sid) : null;
+  if (sid && session) await updateSession(sid, { ...session, adminUnlocked: false });
+  res.json({ unlocked: false });
+});
+
 // GET /api/admin/users — list all users (admin only)
 router.get("/admin/users", async (req: Request, res: Response): Promise<void> => {
-  if (!isAdmin(req)) { res.status(403).json({ error: "Forbidden" }); return; }
+  if (!panelGuard(req, res)) return;
   const users = await db.select().from(usersTable).orderBy(usersTable.createdAt);
   const memberAccounts = await db
     .select({ memberUserId: schoolMembersTable.memberUserId })
@@ -64,7 +117,7 @@ router.get("/admin/users", async (req: Request, res: Response): Promise<void> =>
 
 // GET /api/admin/staff — list signed-in teachers, supervisors, and counselors
 router.get("/admin/staff", async (req: Request, res: Response): Promise<void> => {
-  if (!isAdmin(req)) { res.status(403).json({ error: "Forbidden" }); return; }
+  if (!panelGuard(req, res)) return;
 
   const rows = await db
     .select({ member: schoolMembersTable, user: usersTable, school: schoolInfoTable })
@@ -116,7 +169,7 @@ router.get("/admin/staff", async (req: Request, res: Response): Promise<void> =>
 
 // GET /api/admin/parents — list parent subscriptions separately (admin only)
 router.get("/admin/parents", async (req: Request, res: Response): Promise<void> => {
-  if (!isAdmin(req)) { res.status(403).json({ error: "Forbidden" }); return; }
+  if (!panelGuard(req, res)) return;
 
   const rows = await db
     .select({ member: schoolMembersTable, user: usersTable })
@@ -166,7 +219,7 @@ router.get("/admin/parents", async (req: Request, res: Response): Promise<void> 
 
 // PATCH /api/admin/users/:id — update subscription/role (admin only)
 router.patch("/admin/users/:id", async (req: Request, res: Response): Promise<void> => {
-  if (!isAdmin(req)) { res.status(403).json({ error: "Forbidden" }); return; }
+  if (!panelGuard(req, res)) return;
   const id = String(req.params["id"]);
   const { subscriptionStatus, role, subscriptionExpiresAt } = req.body as {
     subscriptionStatus?: "pending" | "active" | "suspended";
@@ -199,7 +252,7 @@ router.patch("/admin/users/:id", async (req: Request, res: Response): Promise<vo
 
 // POST /api/admin/activate — activate user by email (requires admin session + optional ADMIN_SECRET token)
 router.post("/admin/activate", async (req: Request, res: Response): Promise<void> => {
-  if (!isAdmin(req)) { res.status(403).json({ error: "Forbidden" }); return; }
+  if (!panelGuard(req, res)) return;
   const { email, token, months } = req.body as { email?: string; token?: string; months?: number };
   const adminSecret = process.env.ADMIN_SECRET;
   // If ADMIN_SECRET is configured, require it as an extra confirmation layer
@@ -222,7 +275,7 @@ router.post("/admin/activate", async (req: Request, res: Response): Promise<void
 // POST /api/admin/users/:id/grant-trial — grant a free 15-day trial to any account (admin only).
 // Bypasses the once-per-account rule so old/expired users can be given a month.
 router.post("/admin/users/:id/grant-trial", async (req: Request, res: Response): Promise<void> => {
-  if (!isAdmin(req)) { res.status(403).json({ error: "Forbidden" }); return; }
+  if (!panelGuard(req, res)) return;
   const id = String(req.params["id"]);
   const plan = resolveGrantPlan(req.body?.plan, undefined);
 
@@ -245,7 +298,7 @@ router.post("/admin/users/:id/grant-trial", async (req: Request, res: Response):
 
 // POST /api/admin/grant-trial-bulk — grant a 15-day trial to every account without a live paid plan.
 router.post("/admin/grant-trial-bulk", async (req: Request, res: Response): Promise<void> => {
-  if (!isAdmin(req)) { res.status(403).json({ error: "Forbidden" }); return; }
+  if (!panelGuard(req, res)) return;
   const requestedPlan = typeof req.body?.plan === "string" ? req.body.plan : undefined;
 
   const users = await db.select().from(usersTable).where(ne(usersTable.role, "admin"));
@@ -274,7 +327,7 @@ router.post("/admin/grant-trial-bulk", async (req: Request, res: Response): Prom
 // Accounts with a successful payment (approved CCP request or paid transaction)
 // keep their paid plan; everyone else on a trial drops to the free plan.
 router.post("/admin/revoke-trials", async (req: Request, res: Response): Promise<void> => {
-  if (!isAdmin(req)) { res.status(403).json({ error: "Forbidden" }); return; }
+  if (!panelGuard(req, res)) return;
 
   const users = await db.select().from(usersTable).where(ne(usersTable.role, "admin"));
   const [approvedRequests, paidPayments] = await Promise.all([
@@ -312,7 +365,7 @@ router.post("/admin/revoke-trials", async (req: Request, res: Response): Promise
 // GET /api/admin/usage — platform activity overview: is the site being used?
 // Combines users.last_seen_at (throttled per-request tracking) with live sessions.
 router.get("/admin/usage", async (req: Request, res: Response): Promise<void> => {
-  if (!isAdmin(req)) { res.status(403).json({ error: "Forbidden" }); return; }
+  if (!panelGuard(req, res)) return;
 
   const DAY = 24 * 60 * 60 * 1000;
   const now = Date.now();

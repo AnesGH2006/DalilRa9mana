@@ -18,6 +18,7 @@ declare global {
       user?: AuthUser;
       memberContext?: MemberContext;
       schoolStage?: SchoolStage;
+      adminUnlocked?: boolean;
       isAuthenticated(): boolean;
     }
   }
@@ -74,6 +75,7 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
       }
     : session.user;
   req.isAuthenticated = () => true;
+  req.adminUnlocked = session.adminUnlocked === true;
 
   // Throttled last-seen tracking — powers the admin "site activity" view.
   const lastSeen = currentUser?.lastSeenAt ? new Date(currentUser.lastSeenAt).getTime() : 0;

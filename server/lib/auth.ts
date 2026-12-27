@@ -16,6 +16,8 @@ export interface SessionData {
   access_token: string;
   refresh_token?: string;
   expires_at?: number;
+  /** Set after the admin enters the panel password — gates /api/admin/* data routes. */
+  adminUnlocked?: boolean;
 }
 
 let oidcConfig: client.Configuration | null = null;

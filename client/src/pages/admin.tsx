@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
-import { Shield, CheckCircle2, XCircle, Clock, RefreshCw, Search, FileSpreadsheet, Upload, Users, UserCheck, AlertCircle, Loader2, CreditCard, Activity, UserPlus } from "lucide-react";
+import { Shield, CheckCircle2, XCircle, Clock, RefreshCw, Search, FileSpreadsheet, Upload, Users, UserCheck, AlertCircle, Loader2, CreditCard, Activity, UserPlus, Lock } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
@@ -590,6 +590,10 @@ function BulkImportCard() {
 export default function AdminPage() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const [panelState, setPanelState] = useState<"loading" | "locked" | "unlocked">("loading");
+  const [panelPassword, setPanelPassword] = useState("");
+  const [panelBusy, setPanelBusy] = useState(false);
+  const [panelError, setPanelError] = useState<string | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [staff, setStaff] = useState<AdminUser[]>([]);
   const [parents, setParents] = useState<AdminUser[]>([]);
@@ -610,7 +614,41 @@ export default function AdminPage() {
     } finally { setLoading(false); }
   };
 
-  useEffect(() => { fetchUsers(); }, []);
+  // Check the panel password state once the admin identity is known.
+  useEffect(() => {
+    if (user?.role !== "admin") { setPanelState("locked"); return; }
+    fetch(`${BASE}api/admin/session`, { credentials: "include" })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => setPanelState(d?.unlocked ? "unlocked" : "locked"))
+      .catch(() => setPanelState("locked"));
+  }, [user?.role]);
+
+  useEffect(() => { if (panelState === "unlocked") void fetchUsers(); }, [panelState]);
+
+  const unlockPanel = async () => {
+    setPanelBusy(true); setPanelError(null);
+    try {
+      const res = await fetch(`${BASE}api/admin/unlock`, {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: panelPassword }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.unlocked) {
+        setPanelPassword("");
+        setPanelState("unlocked");
+      } else {
+        setPanelError(data.error ?? "كلمة المرور غير صحيحة");
+      }
+    } catch {
+      setPanelError("تعذر الاتصال بالخادم");
+    } finally { setPanelBusy(false); }
+  };
+
+  const lockPanel = async () => {
+    await fetch(`${BASE}api/admin/lock`, { method: "POST", credentials: "include" }).catch(() => {});
+    setPanelState("locked");
+  };
 
   const updateStatus = async (id: string, subscriptionStatus: string) => {
     setUpdating(id);
@@ -696,6 +734,46 @@ export default function AdminPage() {
     );
   }
 
+  if (panelState === "loading") {
+    return (
+      <div className="flex items-center justify-center h-full min-h-[50vh]">
+        <Loader2 className="w-8 h-8 animate-spin text-violet-500" />
+      </div>
+    );
+  }
+
+  if (panelState === "locked") {
+    return (
+      <div className="flex items-center justify-center h-full min-h-[50vh] p-6">
+        <Card className="w-full max-w-sm">
+          <CardHeader className="text-center">
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-violet-500 to-purple-700 flex items-center justify-center mx-auto mb-3 shadow-lg shadow-violet-500/30">
+              <Shield className="w-7 h-7 text-white" />
+            </div>
+            <CardTitle className="text-lg">لوحة الإدارة محمية</CardTitle>
+            <p className="text-xs text-muted-foreground">أدخل كلمة مرور لوحة الإدارة للمتابعة</p>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <input
+              type="password"
+              value={panelPassword}
+              onChange={e => setPanelPassword(e.target.value)}
+              onKeyDown={e => { if (e.key === "Enter" && panelPassword) void unlockPanel(); }}
+              placeholder="كلمة المرور"
+              className="w-full rounded-xl border bg-background px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-violet-500/40"
+              autoFocus
+            />
+            {panelError && <p className="text-xs text-red-500 text-center">{panelError}</p>}
+            <Button className="w-full gap-2" onClick={() => void unlockPanel()} disabled={panelBusy || !panelPassword}>
+              {panelBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Shield className="w-4 h-4" />}
+              دخول
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   const visibleUsers = activeTab === "managers" ? users : activeTab === "staff" ? staff : parents;
   const filtered = visibleUsers.filter(u =>
     !search || (u.email || "").toLowerCase().includes(search.toLowerCase()) ||
@@ -717,9 +795,15 @@ export default function AdminPage() {
           </h1>
           <p className="text-xs text-muted-foreground mt-1 ms-11">حسابات المديرين والطاقم التربوي والأولياء</p>
         </div>
+        <div className="flex items-center gap-2">
+        <Button variant="outline" size="sm" onClick={() => void lockPanel()} className="gap-2 text-xs" title="قفل لوحة الإدارة">
+          <Lock className="w-3.5 h-3.5" />
+          قفل
+        </Button>
         <Button variant="outline" size="sm" onClick={fetchUsers} className="gap-2">
           <RefreshCw className="w-3.5 h-3.5" /> تحديث
         </Button>
+        </div>
       </div>
 
       <div className="grid grid-cols-3 gap-2 rounded-xl bg-muted/50 p-1">
