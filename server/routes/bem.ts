@@ -4,8 +4,9 @@ import * as XLSX from "xlsx";
 import { parseHTMLWorkbook } from "./students.js";
 import { db } from "../../shared/db.js";
 import { bemSessionsTable } from "../../shared/schema.js";
-import { eq, desc } from "drizzle-orm";
+import { and, eq, desc } from "drizzle-orm";
 import { randomUUID } from "crypto";
+import { tenantId } from "../lib/tenant.js";
 
 const router: IRouter = Router();
 
@@ -135,11 +136,10 @@ function parseFileToRows(buffer: Buffer): { rows: unknown[][]; error?: string } 
 // ── GET /bem/sessions ── load persisted sessions for current user ──────────────
 router.get("/bem/sessions", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const user = req.user as { id: string };
   const sessions = await db
     .select({ id: bemSessionsTable.id, fileName: bemSessionsTable.fileName, label: bemSessionsTable.label, createdAt: bemSessionsTable.createdAt })
     .from(bemSessionsTable)
-    .where(eq(bemSessionsTable.userId, user.id))
+    .where(eq(bemSessionsTable.userId, tenantId(req)))
     .orderBy(desc(bemSessionsTable.createdAt));
   res.json(sessions);
 });
@@ -147,13 +147,12 @@ router.get("/bem/sessions", async (req, res): Promise<void> => {
 // ── GET /bem/sessions/:id ── load full data for one session ──────────────────
 router.get("/bem/sessions/:id", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const user = req.user as { id: string };
   const [session] = await db
     .select()
     .from(bemSessionsTable)
-    .where(eq(bemSessionsTable.id, req.params.id))
+    .where(and(eq(bemSessionsTable.id, req.params.id), eq(bemSessionsTable.userId, tenantId(req))))
     .limit(1);
-  if (!session || session.userId !== user.id) { res.status(404).json({ error: "Not found" }); return; }
+  if (!session) { res.status(404).json({ error: "Not found" }); return; }
   res.json(session.data);
 });
 
@@ -311,12 +310,11 @@ router.post("/bem/analyze", upload.single("file"), async (req, res): Promise<voi
   req.log.info({ file: req.file.originalname, total: students.length, passed: passCount, avgColIdx, avgColHeader: result.avgColHeader }, "BEM analyzed");
 
   // ── Persist to DB ─────────────────────────────────────────────────────────
-  const user = req.user as { id: string };
   try {
     const sessionId = randomUUID();
     await db.insert(bemSessionsTable).values({
       id: sessionId,
-      userId: user.id,
+      userId: tenantId(req),
       fileName: req.file.originalname,
       label: req.file.originalname.replace(/\.(xlsx?|xls)$/i, ""),
       data: result as any,

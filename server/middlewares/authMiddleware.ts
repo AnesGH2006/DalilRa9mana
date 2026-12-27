@@ -8,6 +8,9 @@ import { SCHOOL_STAGE } from "../config/school-stage.js";
 import { maybeSendOwnerDigest } from "../services/ownerDigest.js";
 import { maybeCreateWeeklyBackup } from "../routes/backup.js";
 import { isSchoolStage, type SchoolStage } from "../../shared/school-stage.js";
+import { tenantId } from "../lib/tenant.js";
+
+export { tenantId };
 
 declare global {
   namespace Express {

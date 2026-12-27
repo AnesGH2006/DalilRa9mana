@@ -8,6 +8,7 @@ import { ImportOrientationWishesResponse, UpsertOrientationPlanBody, PublishOrie
 import { getSubjectsForLevel, calcWeightedAvg } from "../../shared/subjects.js";
 import type { Niveau } from "../../shared/types.js";
 import { getSchoolStageForRequest } from "../config/school-stage.js";
+import { tenantId } from "../lib/tenant.js";
 
 const router: IRouter = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
@@ -24,7 +25,7 @@ router.get("/orientation/secondary-schools", async (req, res): Promise<void> => 
     wilaya: schoolInfoTable.wilaya,
     commune: schoolInfoTable.commune,
   }).from(schoolInfoTable)
-    .where(and(eq(schoolInfoTable.stage, "lycee"), ne(schoolInfoTable.userId, req.user!.id)));
+    .where(and(eq(schoolInfoTable.stage, "lycee"), ne(schoolInfoTable.userId, tenantId(req))));
   res.json(schools);
 });
 
@@ -54,7 +55,7 @@ router.get("/orientation/incoming", async (req, res): Promise<void> => {
     .innerJoin(studentsTable, eq(studentsTable.id, orientationTransfersTable.destinationStudentId))
     .leftJoin(schoolInfoTable, eq(schoolInfoTable.userId, orientationTransfersTable.sourceUserId))
     .where(and(
-      eq(orientationTransfersTable.destinationUserId, req.user!.id),
+      eq(orientationTransfersTable.destinationUserId, tenantId(req)),
       eq(orientationTransfersTable.annee, annee),
     ));
   res.json(incoming.map(student => ({ ...student, annualAvg: student.annualAvg === null ? null : Number(student.annualAvg) })));
@@ -77,7 +78,7 @@ router.get("/orientation/incoming/linked-schools", async (req, res): Promise<voi
   }).from(feederSchoolsTable)
     .innerJoin(schoolInfoTable, eq(schoolInfoTable.userId, feederSchoolsTable.middleSchoolUserId))
     .where(and(
-      eq(feederSchoolsTable.highSchoolUserId, req.user!.id),
+      eq(feederSchoolsTable.highSchoolUserId, tenantId(req)),
       eq(feederSchoolsTable.annee, annee),
       eq(schoolInfoTable.stage, "moyen"),
     ));
@@ -98,7 +99,7 @@ router.get("/orientation/incoming/linked-schools", async (req, res): Promise<voi
       sourceUserId: orientationTransfersTable.sourceUserId,
     }).from(orientationTransfersTable)
       .where(and(
-        eq(orientationTransfersTable.destinationUserId, req.user!.id),
+        eq(orientationTransfersTable.destinationUserId, tenantId(req)),
         eq(orientationTransfersTable.annee, annee),
       inArray(orientationTransfersTable.sourceUserId, middleSchoolIds),
     )),
@@ -110,7 +111,7 @@ router.get("/orientation/incoming/linked-schools", async (req, res): Promise<voi
   const planBySchool = new Map<string, typeof plans[number]>();
   for (const plan of plans) {
     for (const destination of plan.destinations) {
-      if (destination.schoolUserId === req.user!.id) planBySchool.set(plan.userId, plan);
+      if (destination.schoolUserId === tenantId(req)) planBySchool.set(plan.userId, plan);
     }
   }
 
@@ -148,7 +149,7 @@ router.post("/orientation/incoming/organize", async (req, res): Promise<void> =>
     stream: orientationTransfersTable.stream,
     annualAvg: orientationTransfersTable.annualAvg,
   }).from(orientationTransfersTable).where(and(
-    eq(orientationTransfersTable.destinationUserId, req.user!.id),
+    eq(orientationTransfersTable.destinationUserId, tenantId(req)),
     eq(orientationTransfersTable.annee, annee),
   ));
   const scienceStudents = incoming.filter(student => student.stream === "science")
@@ -176,7 +177,7 @@ router.post("/orientation/incoming/organize", async (req, res): Promise<void> =>
       });
       for (const [classe, studentIds] of byClass) {
         await tx.update(studentsTable).set({ classe }).where(and(
-          eq(studentsTable.userId, req.user!.id),
+          eq(studentsTable.userId, tenantId(req)),
           inArray(studentsTable.id, studentIds),
         ));
       }
@@ -200,7 +201,7 @@ router.get("/orientation/plans/:annee", async (req, res): Promise<void> => {
   if (getSchoolStageForRequest(req) !== "moyen") { res.status(403).json({ error: "إصدار قرارات التوجيه متاح لحسابات المتوسط فقط" }); return; }
 
   const [plan] = await db.select().from(orientationPlansTable)
-    .where(and(eq(orientationPlansTable.userId, req.user!.id), eq(orientationPlansTable.annee, annee)));
+    .where(and(eq(orientationPlansTable.userId, tenantId(req)), eq(orientationPlansTable.annee, annee)));
   res.json(plan ?? { annee, destinations: [], status: "draft", assignments: [], publishedAt: null });
 });
 
@@ -210,7 +211,7 @@ router.put("/orientation/plans", async (req, res): Promise<void> => {
   if (!parsed.success) { res.status(400).json({ error: "بيانات الخريطة غير صالحة", details: parsed.error.issues }); return; }
   if (getSchoolStageForRequest(req) !== "moyen") { res.status(403).json({ error: "إعداد خريطة التوجيه متاح لحسابات المتوسط فقط" }); return; }
 
-  const userId = req.user!.id;
+  const userId = tenantId(req);
   const { annee, destinations } = parsed.data;
   const schoolUserIds = [...new Set(destinations.map(destination => destination.schoolUserId))];
   if (schoolUserIds.length) {
@@ -292,7 +293,7 @@ router.post("/orientation/plans/:annee/publish", async (req, res): Promise<void>
   const parsed = PublishOrientationPlanBody.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: "قائمة التوجيه غير صالحة", details: parsed.error.issues }); return; }
 
-  const userId = req.user!.id;
+  const userId = tenantId(req);
   const [plan] = await db.select().from(orientationPlansTable)
     .where(and(eq(orientationPlansTable.userId, userId), eq(orientationPlansTable.annee, annee)));
   if (!plan) { res.status(409).json({ error: "احفظ الخريطة التربوية قبل اعتماد التوجيه" }); return; }
@@ -507,7 +508,7 @@ function tracksCompatible(choice: string, suggested: string): boolean {
 // ── POST /api/orientation/wishes/import ────────────────────────────────────────
 router.post("/orientation/wishes/import", upload.array("files", 20), async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const userId = req.user!.id;
+  const userId = tenantId(req);
   const annee = String((req.body as any).annee ?? "").trim();
   if (!annee) { res.status(400).json({ error: "annee مطلوبة" }); return; }
 
@@ -592,7 +593,7 @@ router.post("/orientation/wishes/import", upload.array("files", 20), async (req,
 // ── GET /api/orientation/wishes ─────────────────────────────────────────────────
 router.get("/orientation/wishes", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const userId = req.user!.id;
+  const userId = tenantId(req);
   const annee = String((req.query as any).annee ?? "").trim();
   if (!annee) { res.status(400).json({ error: "annee مطلوبة" }); return; }
 

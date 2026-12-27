@@ -37,6 +37,7 @@ import { db, studentsTable, gradesTable } from "../../shared/db.js";
 import type { SchoolLevel } from "../../shared/school-stage.js";
 import { getSchoolLevelsForRequest } from "../config/school-stage.js";
 import { balanceClasses, type StudentInput } from "../services/classBalancer.js";
+import { tenantId } from "../lib/tenant.js";
 
 const router = Router();
 
@@ -105,7 +106,7 @@ async function fetchStudentsWithGrades(
 router.post("/class-balancer/balance", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
 
-  const userId = req.user!.id;
+  const userId = tenantId(req);
   const { studentIds, classCount, annee = "2026-2027", weights, rules } = req.body as {
     studentIds?: string[];
     classCount?: number;
@@ -137,7 +138,7 @@ router.post("/class-balancer/balance", async (req, res): Promise<void> => {
 router.post("/class-balancer/balance-niveau", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
 
-  const userId = req.user!.id;
+  const userId = tenantId(req);
   const { niveau, classCount, annee = "2026-2027", weights, rules } = req.body as {
     niveau?: string;
     classCount?: number;
@@ -171,7 +172,7 @@ router.post("/class-balancer/balance-niveau", async (req, res): Promise<void> =>
 // Body: { assignments: { studentId: string, classe: string }[] }
 router.post("/class-balancer/apply", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const userId = req.user!.id;
+  const userId = tenantId(req);
   const { assignments } = req.body as {
     assignments?: { studentId: string; classe: string }[];
   };

@@ -23,6 +23,7 @@ import {
   type TimetableRequestClass,
 } from "../services/timetableGenerator.js";
 import { normalizeTimetableClassName } from "../../shared/timetable-curriculum.js";
+import { tenantId } from "../lib/tenant.js";
 
 const router = Router();
 
@@ -38,7 +39,7 @@ router.get("/timetable/teachers", async (req, res): Promise<void> => {
   const rows = await db
     .select()
     .from(timetableTeachersTable)
-    .where(eq(timetableTeachersTable.userId, req.user!.id))
+    .where(eq(timetableTeachersTable.userId, tenantId(req)))
     .orderBy(timetableTeachersTable.name);
   res.json(rows);
 });
@@ -50,7 +51,7 @@ router.post("/timetable/teachers", async (req, res): Promise<void> => {
   };
   if (!name?.trim()) { res.status(400).json({ error: "name is required" }); return; }
   const [row] = await db.insert(timetableTeachersTable).values({
-    userId: req.user!.id,
+    userId: tenantId(req),
     name: name.trim(),
     subjects,
     phone: phone || null,
@@ -72,7 +73,7 @@ router.patch("/timetable/teachers/:id", async (req, res): Promise<void> => {
     .set(updates)
     .where(and(
       eq(timetableTeachersTable.id, req.params.id),
-      eq(timetableTeachersTable.userId, req.user!.id),
+      eq(timetableTeachersTable.userId, tenantId(req)),
     ))
     .returning();
   if (!row) { res.status(404).json({ error: "Not found" }); return; }
@@ -85,7 +86,7 @@ router.delete("/timetable/teachers/:id", async (req, res): Promise<void> => {
     .delete(timetableTeachersTable)
     .where(and(
       eq(timetableTeachersTable.id, req.params.id),
-      eq(timetableTeachersTable.userId, req.user!.id),
+      eq(timetableTeachersTable.userId, tenantId(req)),
     ));
   res.json({ ok: true });
 });
@@ -97,7 +98,7 @@ router.get("/timetable/rooms", async (req, res): Promise<void> => {
   const rows = await db
     .select()
     .from(timetableRoomsTable)
-    .where(eq(timetableRoomsTable.userId, req.user!.id))
+    .where(eq(timetableRoomsTable.userId, tenantId(req)))
     .orderBy(timetableRoomsTable.name);
   res.json(rows);
 });
@@ -109,7 +110,7 @@ router.post("/timetable/rooms", async (req, res): Promise<void> => {
   };
   if (!name?.trim()) { res.status(400).json({ error: "name is required" }); return; }
   const [row] = await db.insert(timetableRoomsTable).values({
-    userId: req.user!.id,
+    userId: tenantId(req),
     name: name.trim(),
     type,
     capacity: capacity ?? null,
@@ -129,7 +130,7 @@ router.patch("/timetable/rooms/:id", async (req, res): Promise<void> => {
     .set(updates)
     .where(and(
       eq(timetableRoomsTable.id, req.params.id),
-      eq(timetableRoomsTable.userId, req.user!.id),
+      eq(timetableRoomsTable.userId, tenantId(req)),
     ))
     .returning();
   if (!row) { res.status(404).json({ error: "Not found" }); return; }
@@ -142,7 +143,7 @@ router.delete("/timetable/rooms/:id", async (req, res): Promise<void> => {
     .delete(timetableRoomsTable)
     .where(and(
       eq(timetableRoomsTable.id, req.params.id),
-      eq(timetableRoomsTable.userId, req.user!.id),
+      eq(timetableRoomsTable.userId, tenantId(req)),
     ));
   res.json({ ok: true });
 });
@@ -153,7 +154,7 @@ router.get("/timetable/slots", async (req, res): Promise<void> => {
   if (!auth(req, res)) return;
   const { annee = "2026-2027", classe } = req.query as Record<string, string>;
   const conds = [
-    eq(timetableSlotsTable.userId, req.user!.id),
+    eq(timetableSlotsTable.userId, tenantId(req)),
     eq(timetableSlotsTable.annee, annee),
   ];
   if (classe) conds.push(eq(timetableSlotsTable.classe, classe));
@@ -177,7 +178,7 @@ router.post("/timetable/slots", async (req, res): Promise<void> => {
   if (day == null || day < 0 || day > 6)     { res.status(400).json({ error: "day must be 0–6" }); return; }
   if (period == null || period < 0 || period > 9) { res.status(400).json({ error: "period must be 0–9" }); return; }
   const [row] = await db.insert(timetableSlotsTable).values({
-    userId: req.user!.id,
+    userId: tenantId(req),
     annee,
     classe: classe.trim(),
     subject: subject.trim(),
@@ -219,7 +220,7 @@ router.post("/timetable/generate", async (req, res): Promise<void> => {
       return [classe, ...(baseClass !== classe ? [baseClass] : [])].filter(Boolean);
     }))];
     await db.delete(timetableSlotsTable).where(and(
-      eq(timetableSlotsTable.userId, req.user!.id),
+      eq(timetableSlotsTable.userId, tenantId(req)),
       eq(timetableSlotsTable.annee, annee),
       ...(replaceClasses.length > 0 ? [inArray(timetableSlotsTable.classe, replaceClasses)] : []),
     ));
@@ -227,7 +228,7 @@ router.post("/timetable/generate", async (req, res): Promise<void> => {
 
   const rows = generated.slots.length > 0
     ? await db.insert(timetableSlotsTable).values(generated.slots.map((slot) => ({
-      userId: req.user!.id,
+      userId: tenantId(req),
       annee,
       ...slot,
       notes: "generated",
@@ -257,7 +258,7 @@ router.put("/timetable/slots/:id", async (req, res): Promise<void> => {
     .set(updates)
     .where(and(
       eq(timetableSlotsTable.id, req.params.id),
-      eq(timetableSlotsTable.userId, req.user!.id),
+      eq(timetableSlotsTable.userId, tenantId(req)),
     ))
     .returning();
   if (!row) { res.status(404).json({ error: "Not found" }); return; }
@@ -270,7 +271,7 @@ router.delete("/timetable/slots/:id", async (req, res): Promise<void> => {
     .delete(timetableSlotsTable)
     .where(and(
       eq(timetableSlotsTable.id, req.params.id),
-      eq(timetableSlotsTable.userId, req.user!.id),
+      eq(timetableSlotsTable.userId, tenantId(req)),
     ));
   res.json({ ok: true });
 });
@@ -286,7 +287,7 @@ router.get("/timetable/conflicts", async (req, res): Promise<void> => {
     .select()
     .from(timetableSlotsTable)
     .where(and(
-      eq(timetableSlotsTable.userId, req.user!.id),
+      eq(timetableSlotsTable.userId, tenantId(req)),
       eq(timetableSlotsTable.annee, annee),
     ));
 
@@ -354,7 +355,7 @@ router.get("/timetable/classes", async (req, res): Promise<void> => {
     .selectDistinct({ niveau: studentsTable.niveau, classe: studentsTable.classe, filiere: studentsTable.filiere })
     .from(studentsTable)
     .where(and(
-      eq(studentsTable.userId, req.user!.id),
+      eq(studentsTable.userId, tenantId(req)),
       eq(studentsTable.annee, annee),
     ))
     .orderBy(studentsTable.niveau, studentsTable.classe);
@@ -362,7 +363,7 @@ router.get("/timetable/classes", async (req, res): Promise<void> => {
     .selectDistinct({ classe: timetableSlotsTable.classe })
     .from(timetableSlotsTable)
     .where(and(
-      eq(timetableSlotsTable.userId, req.user!.id),
+      eq(timetableSlotsTable.userId, tenantId(req)),
       eq(timetableSlotsTable.annee, annee),
     ))
     .orderBy(timetableSlotsTable.classe);

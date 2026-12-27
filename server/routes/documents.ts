@@ -15,6 +15,8 @@
  *  - the original image is never stored, only the reviewed fields
  */
 import { Router, type Request } from "express";
+import { existsSync } from "fs";
+import { join } from "path";
 import multer from "multer";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { db, studentsTable, studentDocumentsTable } from "../../shared/db.js";
@@ -233,6 +235,23 @@ router.delete("/documents/:id", async (req, res): Promise<void> => {
   await db.delete(studentDocumentsTable).where(and(eq(studentDocumentsTable.id, id), eq(studentDocumentsTable.userId, schoolId)));
   await audit(req, "document_delete", "حذف وثيقة من ملف تلميذ", id, { docType: doc.docType, studentId: doc.studentId });
   res.json({ success: true });
+});
+
+// GET /api/documents/download/:fileId — download an AI-drafted document.
+// Files live under tmp/documents/<tenantId>/ so one school can never fetch another's file.
+router.get("/documents/download/:fileId", (req, res): void => {
+  const actor = actorOf(req);
+  if (!actor) { res.status(403).json({ error: "غير مسموح" }); return; }
+  const fileId = String(req.params.fileId ?? "");
+  if (!/^[0-9a-fA-F-]{36}$/.test(fileId)) { res.status(400).json({ error: "معرّف غير صالح" }); return; }
+  const filePath = join(
+    process.cwd(), "tmp", "documents",
+    schoolIdOf(req).replace(/[^\w-]/g, "_"),
+    `doc_${fileId}.docx`,
+  );
+  if (!existsSync(filePath)) { res.status(404).json({ error: "الملف غير موجود" }); return; }
+  res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+  res.download(filePath);
 });
 
 export default router;

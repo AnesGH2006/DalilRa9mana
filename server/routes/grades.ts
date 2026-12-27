@@ -13,6 +13,7 @@ import { enqueueAbsenceAlert } from "../services/notificationQueue.js";
 import { notifyParentOfGrades } from "../services/gradeAlerts.js";
 import { maybeAlertOwnerLowGrade } from "../services/ownerAlerts.js";
 import { getSchoolLevelsForRequest } from "../config/school-stage.js";
+import { tenantId } from "../lib/tenant.js";
 
 const router: IRouter = Router();
 
@@ -32,7 +33,7 @@ type BemSessionData = { students?: BemStudent[] };
 // ── GET /api/grades?studentId=&annee=&trimestre= ──────────────────────────────
 router.get("/grades", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const userId = req.user!.id;
+  const userId = tenantId(req);
   const { studentId, annee, trimestre } = req.query as Record<string, string>;
   const conds = [eq(gradesTable.userId, userId)];
   const stageStudents = await db.select({ id: studentsTable.id }).from(studentsTable)
@@ -52,7 +53,7 @@ router.get("/grades", async (req, res): Promise<void> => {
 // "who hasn't been graded yet" tracker for teachers.
 router.get("/grades/missing", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const userId = req.user!.id;
+  const userId = tenantId(req);
   const { classe, trimestre, annee } = req.query as Record<string, string>;
   if (!classe || !trimestre) { res.status(400).json({ error: "classe and trimestre required" }); return; }
 
@@ -98,7 +99,7 @@ router.get("/grades/missing", async (req, res): Promise<void> => {
 // or deletes any other subject's grade for that student.
 router.post("/grades", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const userId = req.user!.id;
+  const userId = tenantId(req);
 
   const { studentId, annee, trimestre, subject, score, gradeType, appreciation } = req.body as {
     studentId?: string;
@@ -178,7 +179,7 @@ router.post("/grades", async (req, res): Promise<void> => {
 //   { studentName, annee, trimestre, grades }         ← Excel import (new)
 router.post("/grades/bulk", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const userId = req.user!.id;
+  const userId = tenantId(req);
 
   const { studentId, studentName, annee, trimestre, grades, gradeType } = req.body as {
     studentId?: string;
@@ -309,7 +310,7 @@ const AVG_SUBJECT = "__avg__";
 
 router.post("/grades/batch-import", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const userId = req.user!.id;
+  const userId = tenantId(req);
   const { annee, students } = req.body as {
     annee: string;
     students: Array<{
@@ -480,7 +481,7 @@ router.post("/grades/batch-import", async (req, res): Promise<void> => {
 // ── GET /api/results ──────────────────────────────────────────────────────────
 router.get("/results", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const userId = req.user!.id;
+  const userId = tenantId(req);
   const { annee, niveau, classe, sexe } = req.query as Record<string, string>;
 
   const studentConds = [eq(studentsTable.userId, userId), inArray(studentsTable.niveau, getSchoolLevelsForRequest(req))];
@@ -588,7 +589,7 @@ router.get("/results", async (req, res): Promise<void> => {
 // ── GET /api/results/subjects ─────────────────────────────────────────────────
 router.get("/results/subjects", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const userId = req.user!.id;
+  const userId = tenantId(req);
   const { annee, niveau, classe, trimestre, sexe, filiere } = req.query as Record<string, string>;
 
   const studentConds = [eq(studentsTable.userId, userId), inArray(studentsTable.niveau, getSchoolLevelsForRequest(req))];
@@ -692,7 +693,7 @@ router.get("/results/subjects", async (req, res): Promise<void> => {
 // Returns distribution, per-class breakdown, weakest/strongest students.
 router.get("/subject-analysis", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const userId = req.user!.id;
+  const userId = tenantId(req);
   const { annee, subject, trimestre } = req.query as Record<string, string>;
   if (!subject) { res.status(400).json({ error: "المادة مطلوبة" }); return; }
 
@@ -761,7 +762,7 @@ router.get("/subject-analysis", async (req, res): Promise<void> => {
 // ── Absences ──────────────────────────────────────────────────────────────────
 router.get("/absences", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const userId = req.user!.id;
+  const userId = tenantId(req);
   const { annee, studentId } = req.query as Record<string, string>;
   const conds = [eq(absencesTable.userId, userId)];
   const stageStudents = await db.select({ id: studentsTable.id }).from(studentsTable)
@@ -777,7 +778,7 @@ router.get("/absences", async (req, res): Promise<void> => {
 
 router.post("/absences", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const userId = req.user!.id;
+  const userId = tenantId(req);
   const body = UpsertAbsenceBody.safeParse(req.body);
   if (!body.success) { res.status(400).json({ error: "Invalid data" }); return; }
   const { studentId, annee, trimestre, justifiedHours, unjustifiedHours } = body.data;

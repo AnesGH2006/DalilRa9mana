@@ -105,7 +105,7 @@ export async function documentDraftingTool(input: DocumentDraftingInput, userId:
   });
 
   // Save to /tmp/documents/
-  const docDir = join(process.cwd(), "tmp", "documents");
+  const docDir = join(process.cwd(), "tmp", "documents", userId.replace(/[^\w-]/g, "_"));
   if (!existsSync(docDir)) mkdirSync(docDir, { recursive: true });
 
   const fileId = randomUUID();

@@ -8,9 +8,10 @@
 
 import { Router } from "express";
 import { db, gradesTable, absencesTable, studentsTable, ocrUploadsTable } from "../../shared/db.js";
-import { eq, and } from "drizzle-orm";
+import { eq, and, inArray } from "drizzle-orm";
 import { logger } from "../lib/logger.js";
 import { v4 as uuid } from "uuid";
+import { tenantId } from "../lib/tenant.js";
 
 const router = Router();
 
@@ -97,7 +98,7 @@ router.post("/ocr/match-students", async (req, res): Promise<void> => {
     return;
   }
 
-  const userId = req.user!.id;
+  const userId = tenantId(req);
   const { names, annee } = req.body as { names: string[]; annee?: string };
 
   if (!Array.isArray(names) || names.length === 0) {
@@ -132,7 +133,7 @@ router.post("/ocr/review-commit", async (req, res): Promise<void> => {
     return;
   }
 
-  const userId = req.user!.id;
+  const userId = tenantId(req);
   const { type, trimestre, subject, gradeType = "general", rows, annee } = req.body as OcrCommitRequest & { annee?: string; gradeType?: "general" | "continuous" | "test" | "exam" };
 
   if (!type || !Array.isArray(rows) || rows.length === 0) {
@@ -149,9 +150,17 @@ router.post("/ocr/review-commit", async (req, res): Promise<void> => {
   let insertedCount = 0;
   let skipped = 0;
 
+  // Only allow rows whose studentId belongs to this school (prevents cross-tenant IDOR).
+  const candidateIds = [...new Set(rows.filter(r => r.matched && r.studentId).map(r => String(r.studentId)))];
+  const owned = candidateIds.length
+    ? await db.select({ id: studentsTable.id }).from(studentsTable)
+        .where(and(eq(studentsTable.userId, userId), inArray(studentsTable.id, candidateIds)))
+    : [];
+  const ownedIds = new Set(owned.map(r => r.id));
+
   try {
     for (const row of rows) {
-      if (!row.matched || !row.studentId) {
+      if (!row.matched || !row.studentId || !ownedIds.has(String(row.studentId))) {
         skipped++;
         continue;
       }

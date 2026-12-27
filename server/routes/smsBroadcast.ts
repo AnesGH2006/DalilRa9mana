@@ -14,6 +14,7 @@ import { logger } from "../lib/logger.js";
 import { sendBulkSms } from "../services/smsService.js";
 import { deductCredits, calculateCreditsNeeded, getOrCreateSubscription } from "../services/smsCreditsService.js";
 import { v4 as uuid } from "uuid";
+import { tenantId } from "../lib/tenant.js";
 
 const router = Router();
 
@@ -114,7 +115,7 @@ router.post("/sms/broadcast", async (req, res): Promise<void> => {
     return;
   }
 
-  const userId = req.user!.id;
+  const userId = tenantId(req);
   const { type, messageTemplate, studentIds, phoneNumbers, variables } = req.body as SmsBroadcastRequest;
 
   if (!messageTemplate || (!studentIds?.length && !phoneNumbers?.length)) {
@@ -249,7 +250,7 @@ router.get("/sms/credits", async (req, res): Promise<void> => {
     return;
   }
 
-  const userId = req.user!.id;
+  const userId = tenantId(req);
 
   try {
     const subscription = await getOrCreateSubscription(userId);

@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { randomUUID } from "crypto";
 import { db, agentTokensTable, agentLogsTable } from "../../shared/db.js";
-import { eq, desc } from "drizzle-orm";
+import { and, eq, desc } from "drizzle-orm";
 
 export async function generateAgentToken(
   userId: string,
@@ -22,8 +22,8 @@ export async function generateAgentToken(
   return token;
 }
 
-export async function revokeAgentToken(tokenId: string): Promise<void> {
-  await db.delete(agentTokensTable).where(eq(agentTokensTable.id, tokenId));
+export async function revokeAgentToken(tokenId: string, userId: string): Promise<void> {
+  await db.delete(agentTokensTable).where(and(eq(agentTokensTable.id, tokenId), eq(agentTokensTable.userId, userId)));
 }
 
 export async function getAgentTokens(userId: string) {

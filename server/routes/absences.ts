@@ -11,6 +11,7 @@ import { maybeAlertOwnerAbsences } from "../services/ownerAlerts.js";
 import { buildMonthlyAbsenceWorkbook } from "../lib/absenceMonthlyExport.js";
 import { logger } from "../lib/logger.js";
 import { getSchoolLevelsForRequest } from "../config/school-stage.js";
+import { tenantId } from "../lib/tenant.js";
 
 const router: IRouter = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
@@ -28,7 +29,7 @@ function isAcademicYear(value: unknown): value is string {
 
 router.get("/absences/daily-students", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const userId = req.user!.id;
+  const userId = tenantId(req);
   const date = req.query.date;
   if (date !== undefined && !isIsoDate(date)) { res.status(400).json({ error: "Invalid date" }); return; }
 
@@ -86,7 +87,7 @@ router.post("/absences/daily-students", async (req, res): Promise<void> => {
     normalized.set(entry.studentId, { status: entry.status.trim(), isAbsent: entry.isAbsent });
   }
 
-  const userId = req.user!.id;
+  const userId = tenantId(req);
   const studentIds = [...normalized.keys()];
   try {
     const ownedStudents = await db.select({ id: studentsTable.id }).from(studentsTable)
@@ -149,7 +150,7 @@ router.get("/absences/export-monthly", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const { annee = "2026-2027", month, classe, niveau } = req.query as Record<string, string>;
   if (!/^\d{4}-\d{2}$/.test(month ?? "")) { res.status(400).json({ error: "month must be YYYY-MM" }); return; }
-  const userId = req.memberContext?.schoolUserId ?? req.user!.id;
+  const userId = req.memberContext?.schoolUserId ?? tenantId(req);
   const conditions = [
     eq(studentDailyAttendanceTable.userId, userId),
     eq(studentDailyAttendanceTable.annee, annee),
@@ -189,12 +190,12 @@ router.get("/absences/export-monthly", async (req, res): Promise<void> => {
 router.delete("/absences/daily-students/:id", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const stageStudents = await db.select({ id: studentsTable.id }).from(studentsTable)
-    .where(and(eq(studentsTable.userId, req.user!.id), inArray(studentsTable.niveau, getSchoolLevelsForRequest(req))));
+    .where(and(eq(studentsTable.userId, tenantId(req)), inArray(studentsTable.niveau, getSchoolLevelsForRequest(req))));
   const studentIds = stageStudents.map(student => student.id);
   if (studentIds.length === 0) { res.status(404).json({ error: "Attendance record not found" }); return; }
   const [deleted] = await db.delete(studentDailyAttendanceTable).where(and(
     eq(studentDailyAttendanceTable.id, req.params.id!),
-    eq(studentDailyAttendanceTable.userId, req.user!.id),
+    eq(studentDailyAttendanceTable.userId, tenantId(req)),
     inArray(studentDailyAttendanceTable.studentId, studentIds),
   )).returning({ id: studentDailyAttendanceTable.id });
   if (!deleted) { res.status(404).json({ error: "Attendance record not found" }); return; }
@@ -268,7 +269,7 @@ router.post("/absences/daily-upload", upload.single("file"), async (req, res): P
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   if (!req.file) { res.status(400).json({ error: "لم يتم إرفاق ملف" }); return; }
 
-  const userId = req.user!.id;
+  const userId = tenantId(req);
 
   try {
     const parsed = parseDailyAbsenceForm(req.file.buffer, req.file.originalname);
@@ -290,7 +291,7 @@ router.post("/absences/daily-upload", upload.single("file"), async (req, res): P
 // ── GET /api/absences/daily ───────────────────────────────────────────────────
 router.get("/absences/daily", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const userId = req.user!.id;
+  const userId = tenantId(req);
   const rows = await db
     .select()
     .from(dailyAbsenceReportsTable)
@@ -302,7 +303,7 @@ router.get("/absences/daily", async (req, res): Promise<void> => {
 // ── DELETE /api/absences/daily/:id ────────────────────────────────────────────
 router.delete("/absences/daily/:id", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const userId = req.user!.id;
+  const userId = tenantId(req);
   await db.delete(dailyAbsenceReportsTable).where(
     and(eq(dailyAbsenceReportsTable.id, req.params.id!), eq(dailyAbsenceReportsTable.userId, userId))
   );

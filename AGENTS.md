@@ -31,6 +31,10 @@ Node.js/Express + Drizzle ORM/PostgreSQL (server)، Wouter للراوتنق، Fr
   counselor/parent) — الصلاحيات معرّفة في `shared/member-permissions.ts`.
 - **الخطط**: free / basic / pro / institution + staff / parent — الحالة من
   `/api/payments/me`. الميزات المدفوعة تُفحص بـ`paymentInfo.active`.
+- **عزل المدارس (tenant isolation)**: أي استعلام على جداول المدرسة استخدم
+  `tenantId(req)` من `server/lib/tenant.js` — أبداً `req.user.id` مباشرة
+  (يكسر حسابات الأعضاء teacher/parent). IDOR: أي lookup بـ`:id` لازم
+  يتحقق `userId = tenantId(req)` في الـWHERE.
 - **OCR**: `server/services/ocrService.ts` — Gemini/Groq vision + إعادة محاولة
   بصورة محسّنة. التقديرات التلقائية عبر `suggestAppreciation()`.
 - **i18n**: النصوص في `client/src/i18n.ts` — الواجهة ثنائية (عربي/فرنسي).

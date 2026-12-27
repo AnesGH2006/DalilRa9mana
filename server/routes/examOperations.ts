@@ -365,8 +365,8 @@ router.get("/exams/seating", async (req, res): Promise<void> => {
     [...new Set(rows.map(row => row.hallId))],
   ];
   const [students, halls, sessions] = await Promise.all([
-    studentIds.length ? db.select().from(studentsTable).where(inArray(studentsTable.id, studentIds)) : [],
-    hallIds.length ? db.select().from(examHallsTable).where(inArray(examHallsTable.id, hallIds)) : [],
+    studentIds.length ? db.select().from(studentsTable).where(and(eq(studentsTable.userId, userId), inArray(studentsTable.id, studentIds))) : [],
+    hallIds.length ? db.select().from(examHallsTable).where(and(eq(examHallsTable.userId, userId), inArray(examHallsTable.id, hallIds))) : [],
     db.select().from(examSessionsTable).where(and(eq(examSessionsTable.id, sessionId), eq(examSessionsTable.userId, userId))).limit(1),
   ]);
   const studentById = new Map(students.map(student => [student.id, student]));

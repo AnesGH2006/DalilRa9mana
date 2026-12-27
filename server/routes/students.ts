@@ -15,6 +15,7 @@ import { getSchoolLevelsForRequest, getSchoolStageForRequest } from "../config/s
 import { SCHOOL_STAGE_LEVELS, type SchoolStage } from "../../shared/school-stage.js";
 import { normalizeLyceeFiliere, LYCEE_FILIERE_LABELS, getSubjectsForLevel, calcWeightedAvg } from "../../shared/subjects.js";
 import type { Niveau, LyceeFiliere } from "../../shared/types.js";
+import { tenantId } from "../lib/tenant.js";
 
 const router: IRouter = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
@@ -429,7 +430,7 @@ router.patch("/students/:id/filiere", async (req, res): Promise<void> => {
   try {
     const [student] = await db.select({ id: studentsTable.id, niveau: studentsTable.niveau })
       .from(studentsTable)
-      .where(and(eq(studentsTable.id, req.params.id), eq(studentsTable.userId, req.user!.id)))
+      .where(and(eq(studentsTable.id, req.params.id), eq(studentsTable.userId, tenantId(req))))
       .limit(1);
     if (!student) { res.status(404).json({ error: "التلميذ غير موجود" }); return; }
     const normalized = filiere ? normalizeLyceeFiliere(filiere, student.niveau) : null;
@@ -438,7 +439,7 @@ router.patch("/students/:id/filiere", async (req, res): Promise<void> => {
       return;
     }
     const [updated] = await db.update(studentsTable).set({ filiere: normalized })
-      .where(and(eq(studentsTable.id, student.id), eq(studentsTable.userId, req.user!.id)))
+      .where(and(eq(studentsTable.id, student.id), eq(studentsTable.userId, tenantId(req))))
       .returning();
     res.json(updated);
   } catch (error) {
@@ -450,7 +451,7 @@ router.patch("/students/:id/filiere", async (req, res): Promise<void> => {
 // Single student lookup (used by QR scan page)
 router.get("/students/:id", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const userId = req.user!.id;
+  const userId = tenantId(req);
   try {
     const rows = await db.select().from(studentsTable)
       .where(and(eq(studentsTable.id, req.params.id), eq(studentsTable.userId, userId), inArray(studentsTable.niveau, getSchoolLevelsForRequest(req))))
@@ -468,7 +469,7 @@ router.get("/students/:id", async (req, res): Promise<void> => {
 // GET /students/:id/card — everything for the printable student card
 router.get("/students/:id/card", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const userId = req.user!.id;
+  const userId = tenantId(req);
   try {
     const [student] = await db.select().from(studentsTable)
       .where(and(eq(studentsTable.id, req.params.id), eq(studentsTable.userId, userId), inArray(studentsTable.niveau, getSchoolLevelsForRequest(req))))
@@ -520,7 +521,7 @@ router.patch("/students/:id/notes", async (req, res): Promise<void> => {
   const notes = typeof req.body?.notes === "string" ? req.body.notes.slice(0, 5000) : "";
   const [row] = await db.update(studentsTable)
     .set({ notes })
-    .where(and(eq(studentsTable.id, req.params.id), eq(studentsTable.userId, req.user!.id)))
+    .where(and(eq(studentsTable.id, req.params.id), eq(studentsTable.userId, tenantId(req))))
     .returning({ id: studentsTable.id, notes: studentsTable.notes });
   if (!row) { res.status(404).json({ error: "التلميذ غير موجود" }); return; }
   res.json(row);
@@ -528,7 +529,7 @@ router.patch("/students/:id/notes", async (req, res): Promise<void> => {
 
 router.get("/students", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const userId = req.user!.id;
+  const userId = tenantId(req);
   const { annee, niveau, classe, sexe, statut, q, filiere, internat } = req.query as Record<string, string>;
   const conds = [eq(studentsTable.userId, userId), inArray(studentsTable.niveau, getSchoolLevelsForRequest(req))];
   if (annee) conds.push(eq(studentsTable.annee, annee));
@@ -563,7 +564,7 @@ router.get("/students", async (req, res): Promise<void> => {
 // filière, classe, نظام التمدرس, numéro de registre, date d'inscription.
 router.get("/export/eleve", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const userId = req.user!.id;
+  const userId = tenantId(req);
   const { annee, niveau, classe, sexe, statut, q, filiere, internat } = req.query as Record<string, string>;
   const conds = [eq(studentsTable.userId, userId), inArray(studentsTable.niveau, getSchoolLevelsForRequest(req))];
   if (annee) conds.push(eq(studentsTable.annee, annee));
@@ -635,7 +636,7 @@ router.get("/export/eleve", async (req, res): Promise<void> => {
 router.get("/stats", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   try {
-    const userId = req.user!.id;
+    const userId = tenantId(req);
     const { annee } = req.query as Record<string, string>;
     const conds = [eq(studentsTable.userId, userId), inArray(studentsTable.niveau, getSchoolLevelsForRequest(req))];
     if (annee) conds.push(eq(studentsTable.annee, annee));
@@ -897,7 +898,7 @@ router.post("/students/import", upload.single("file"), async (req, res): Promise
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   if (!req.file) { res.status(400).json({ error: "No file uploaded" }); return; }
 
-  const userId = req.user!.id;
+  const userId = tenantId(req);
   const annee  = (req.query.annee as string) || "2026-2027";
   const stage = getSchoolStageForRequest(req);
 
@@ -957,7 +958,7 @@ router.post("/students/import", upload.single("file"), async (req, res): Promise
 
   logAudit({
     userId,
-    actorId:  userId,
+    actorId:  req.memberContext?.memberId ?? req.user!.id,
     actorName: req.user!.firstName ?? req.user!.email ?? undefined,
     action:      "student_import",
     description: `استيراد ${toInsert.length} تلميذ من ملف Excel (${req.file!.originalname})`,
@@ -1001,7 +1002,7 @@ router.post("/students/preview", upload.single("file"), async (req, res): Promis
 
 router.delete("/students/:id", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const userId = req.user!.id;
+  const userId = tenantId(req);
   const { id } = req.params;
   const [deleted] = await db.delete(studentsTable)
     .where(and(eq(studentsTable.id, id), eq(studentsTable.userId, userId), inArray(studentsTable.niveau, getSchoolLevelsForRequest(req))))
@@ -1013,7 +1014,7 @@ router.delete("/students/:id", async (req, res): Promise<void> => {
 
 router.delete("/students", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const userId = req.user!.id;
+  const userId = tenantId(req);
   const { annee } = req.query as Record<string, string>;
   const conds = [eq(studentsTable.userId, userId), inArray(studentsTable.niveau, getSchoolLevelsForRequest(req))];
   if (annee) conds.push(eq(studentsTable.annee, annee));
@@ -1033,7 +1034,7 @@ router.delete("/students", async (req, res): Promise<void> => {
  */
 router.post("/students/auto-detect-repeaters", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const userId = req.user!.id;
+  const userId = tenantId(req);
   const { annee } = req.query as Record<string, string>;
   if (!annee) { res.status(400).json({ error: "annee query param required" }); return; }
 
@@ -1131,7 +1132,7 @@ function pptxKpi(slide: any, x: number, y: number, w: number, h: number, value: 
 router.get("/stats/pptx", async (req, res): Promise<void> => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   try {
-    const userId = req.user!.id;
+    const userId = tenantId(req);
     const { annee, trimestre, niveau, classe } = req.query as Record<string, string>;
     const period = trimestre && ["1", "2", "3"].includes(trimestre) ? trimestre : "annual";
     const periodLabel = period === "annual" ? "المعدل السنوي" : `الفصل ${period}`;
