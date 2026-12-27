@@ -74,7 +74,7 @@ export const translations: TranslationMap = {
   "nav.agent":     { en: "Desktop Agent", ar: "وكيل سطح المكتب", fr: "Agent bureau" },
 
   // Login
-  "login.hero":     { en: "Manage your CEM school efficiently", ar: "أدر متوسطتك بكفاءة", fr: "Gérez votre CEM efficacement" },
+  "login.hero":     { en: "Manage your institution efficiently", ar: "أدر مؤسستك بكفاءة", fr: "Gérez votre établissement efficacement" },
   "login.subtitle": { en: "Student records, results, statistics and more.", ar: "سجلات التلاميذ والنتائج والإحصائيات وأكثر.", fr: "Dossiers, résultats, statistiques et plus." },
   "login.cta":      { en: "Log In", ar: "دخول", fr: "Se connecter" },
   "login.feature1": { en: "Student registry with filters", ar: "سجل التلاميذ مع فلترة",          fr: "Registre des élèves avec filtres" },

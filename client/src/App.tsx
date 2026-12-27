@@ -1754,7 +1754,7 @@ function LoginScreen() {
                 boxShadow: "0 4px 16px rgba(16,185,129,0.12)",
               }}>
               <School className="w-4 h-4" />
-              +{publicStats.schools} مؤسسة تستخدم المنصة
+              +{publicStats.schools} مؤسسة سجّلت في المنصة
             </div>
             <div className="inline-flex items-center gap-4 px-4 py-2 rounded-full text-xs font-semibold text-muted-foreground backdrop-blur-md"
               style={{
