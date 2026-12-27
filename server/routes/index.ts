@@ -40,6 +40,7 @@ import parentLinkRouter from "./Parent-link.js";
 import reviewsRouter from "./reviews.js";
 import trackRouter from "./track.js";
 import invitesRouter from "./invites.js";
+import excelSmartRouter from "./excelSmart.js";
 import lessonPlanRouter from "./lessonPlan.js";
 import backupRouter from "./backup.js";
 import schoolExtrasRouter from "./schoolExtras.js";
@@ -90,6 +91,7 @@ router.use(aiSettingsRouter);
 router.use(excelInjectionRouter);
 router.use(pedagogyRouter);
 router.use(assessmentsRouter);
+router.use(excelSmartRouter);
 // Pro-only (3000 DA) premium features: exams management + official exam reports,
 // FET timetable import, RGF annual report, and the comprehensive census.
 router.use(requireProPlan);

@@ -490,6 +490,21 @@ async function probeDb(attempt = 1): Promise<void> {
     `);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS "IDX_staff_attendance_user_date" ON staff_attendance(user_id, date)`);
 
+    // Saved column mappings for smart Excel import (fingerprint → mapping).
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS excel_import_mappings (
+        id varchar PRIMARY KEY DEFAULT gen_random_uuid(),
+        user_id varchar NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        fingerprint varchar(64) NOT NULL,
+        sheet_name varchar(255),
+        header_row_index integer NOT NULL DEFAULT 0,
+        mapping jsonb NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now()
+      )
+    `);
+    await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS "UQ_excel_mapping_user_fp" ON excel_import_mappings(user_id, fingerprint)`);
+
     // Repair names imported from combined Excel name columns before the parser fix.
     await db.execute(sql`UPDATE students SET nom_prenom = regexp_replace(nom_prenom, '^(.+)\\s+\\1$', '\\1') WHERE nom_prenom ~ '^(.+)\\s+\\1$'`);
     logger.info("Database connection verified");

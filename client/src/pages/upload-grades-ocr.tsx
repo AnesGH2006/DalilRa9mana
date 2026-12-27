@@ -259,7 +259,7 @@ export default function UploadGradesOcrPage() {
           "تأكد من وضوح الصورة وخلوها من الظلال",
           "حاول صورة بإضاءة أفضل",
           "جرّب تقريب الصورة أو أخذ صورة جديدة",
-          "إذا استمرت المشكلة، جرّب محرك OCR الآخر"
+          "إذا استمرت المشكلة، جرّب محرك القراءة الآخر"
         ]);
         setPhase("error");
         return;
@@ -626,7 +626,7 @@ export default function UploadGradesOcrPage() {
           <ScanLine className="w-5 h-5 text-white" />
         </span>
         <div>
-          <h1 className="text-xl font-bold">استخراج البيانات بالـ OCR</h1>
+          <h1 className="text-xl font-bold">إدخال البيانات عبر التصوير</h1>
           <p className="text-xs text-muted-foreground">ارفع صورة الكشف المطبوع وراجع النتائج قبل الحفظ</p>
         </div>
       </div>
@@ -806,7 +806,7 @@ export default function UploadGradesOcrPage() {
                 <img src={preview} alt="" className="max-h-32 rounded-xl object-contain shadow border border-border opacity-60" />
               )}
               <Loader2 className="w-8 h-8 animate-spin text-violet-500" />
-              <p className="text-sm text-muted-foreground">جاري معالجة الصورة بالـ OCR… قد يستغرق بضع ثوانٍ</p>
+              <p className="text-sm text-muted-foreground">جاري قراءة الصورة… قد يستغرق بضع ثوانٍ</p>
             </div>
           )}
 
@@ -856,7 +856,7 @@ export default function UploadGradesOcrPage() {
                   </span>
                 )}
                 {overallConf !== null && (
-                  <span className="text-xs text-muted-foreground">دقة OCR: {overallConf}%</span>
+                  <span className="text-xs text-muted-foreground">دقة القراءة: {overallConf}%</span>
                 )}
               </div>
               <div className="flex gap-2">
@@ -940,7 +940,7 @@ export default function UploadGradesOcrPage() {
             <div className="flex items-center gap-4 text-xs text-muted-foreground flex-wrap">
               <span className="flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded bg-amber-100 border border-amber-400" />
-                ثقة OCR منخفضة
+                ثقة القراءة منخفضة
               </span>
               <span className="flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded bg-emerald-100 border border-emerald-400" />

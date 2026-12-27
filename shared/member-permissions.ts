@@ -56,7 +56,7 @@ export function permissionForAppPath(path: string): StaffPermission | undefined 
   if (path === "/announcements") return "dashboard"; // all staff see announcements
   if (["/staff-attendance", "/weekly-report"].includes(path)) return "reports";
   if (["/reports", "/exam-reports"].includes(path)) return "reports";
-  if (["/import", "/excel-injection", "/upload-grades-ocr", "/archive"].includes(path)) return "imports";
+  if (["/import", "/excel-injection", "/excel-smart", "/upload-grades-ocr", "/archive"].includes(path)) return "imports";
   if (["/class-balancer", "/timetable", "/exams"].includes(path)) return "planning";
   if (["/pedagogy-center", "/pedagogy"].includes(path)) return "pedagogy";
   return undefined;

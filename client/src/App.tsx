@@ -11,7 +11,7 @@ import {
   User, BarChart2, CalendarOff, UserCheck, RefreshCw, AlertCircle,
   TrendingUp, Star, CreditCard, Upload, FileText, Archive,
   CircleArrowRight, MessageSquare, MessageCircle, CircleDot, Trophy, FileBarChart, Bot, Download, Send,
-  ScanLine, Shield, Calendar, CalendarDays, Shuffle, MapPin, School, Bell, Search, Sparkles, Megaphone, Target, Play,
+  ScanLine, Shield, Calendar, CalendarDays, Shuffle, MapPin, School, Bell, Search, Sparkles, Megaphone, Target, Play, Table2,
 } from "lucide-react";
 import { usePwaInstall } from "@/hooks/use-pwa-install";
 import { SCHOOL_STAGE } from "@/lib/deployment";
@@ -59,6 +59,7 @@ import AgentSetupPage from "@/pages/agent-setup";
 import PaywallScreen from "@/pages/paywall";
 import NotFound from "@/pages/not-found";
 import UploadGradesOcrPage from "@/pages/upload-grades-ocr";
+import ExcelSmartPage from "@/pages/excel-smart";
 import MembersPage from "@/pages/members";
 import MyChildPage from "@/pages/my-child";
 import ParentRegisterPage from "@/pages/parent-register";
@@ -243,6 +244,7 @@ const SECTIONS: SectionDef[] = [
     items: [
       { href: "/import",            icon: FileSpreadsheet, labelKey: "nav.import"       },
       { href: "/excel-injection",   icon: FileSpreadsheet, labelKey: "nav.excel_injection" },
+      { href: "/excel-smart",       icon: Table2,          labelKey: "nav.excel_smart"   },
       { href: "/upload-grades-ocr", icon: ScanLine,        labelKey: "nav.ocr_upload"  },
       { href: "/archive",           icon: Archive,          labelKey: "nav.archive"     },
       { href: "/agent",    icon: Bot,              labelKey: "nav.agent"    },
@@ -1516,6 +1518,7 @@ function AppLayout() {
               <Route path="/excel-injection"     component={ExcelInjectionPage} />
               <Route path="/archive"            component={ArchivePage} />
               <Route path="/upload-grades-ocr"  component={UploadGradesOcrPage} />
+              <Route path="/excel-smart"        component={ExcelSmartPage} />
               <Route path="/agent"               component={AgentSetupPage} />
               <Route path="/settings"            component={SettingsPage} />
               <Route path="/account">{() => <SettingsPage />}</Route>

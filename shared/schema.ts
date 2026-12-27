@@ -825,3 +825,23 @@ export const staffAttendanceTable = pgTable("staff_attendance", {
 
 export type StaffAttendance = typeof staffAttendanceTable.$inferSelect;
 export type InsertStaffAttendance = typeof staffAttendanceTable.$inferInsert;
+
+/**
+ * Saved column mappings for smart Excel import — keyed by header fingerprint
+ * so the same school template is recognized automatically next time.
+ */
+export const excelImportMappingsTable = pgTable("excel_import_mappings", {
+  id: varchar("id", { length: 64 }).primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => usersTable.id, { onDelete: "cascade" }),
+  fingerprint: varchar("fingerprint", { length: 64 }).notNull(),
+  sheetName: varchar("sheet_name", { length: 255 }),
+  headerRowIndex: integer("header_row_index").notNull().default(0),
+  mapping: jsonb("mapping").$type<unknown[]>().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
+}, (table) => [
+  uniqueIndex("UQ_excel_mapping_user_fp").on(table.userId, table.fingerprint),
+]);
+
+export type ExcelImportMapping = typeof excelImportMappingsTable.$inferSelect;
+export type InsertExcelImportMapping = typeof excelImportMappingsTable.$inferInsert;
