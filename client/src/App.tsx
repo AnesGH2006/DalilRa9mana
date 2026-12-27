@@ -1129,13 +1129,13 @@ function TopNav() {
             transition={{ duration: 0.18 }}
             className="hidden lg:block border-b bg-card/70 backdrop-blur shrink-0 z-20 relative overflow-hidden"
           >
-            <div className="flex items-center gap-0.5 px-4 py-1.5 overflow-x-auto scrollbar-none">
+            <div className="flex flex-wrap items-center gap-1 px-4 py-2 max-h-24 overflow-y-auto scrollbar-thin">
               {activeGroup.items.map(item => {
                 const active = isActive(item.href, loc);
                 return (
                   <Link key={item.href} href={item.href}>
                     <motion.div
-                      className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap cursor-pointer shrink-0 transition-all ${
+                      className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap cursor-pointer transition-all ${
                         active
                           ? "bg-gradient-to-r from-blue-500/15 to-indigo-500/10 text-blue-700 dark:text-blue-300 font-semibold"
                           : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
