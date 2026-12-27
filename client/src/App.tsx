@@ -1834,14 +1834,12 @@ function LoginScreen() {
                   boxShadow: "0 4px 20px rgba(59,130,246,0.08), 0 1px 3px rgba(0,0,0,0.05), inset 0 1px 0 rgba(255,255,255,0.9)",
                 }}
               >
-                <div className="flex items-center gap-0.5 mb-2" dir="ltr">
+                <div className="flex items-center gap-1 mb-3" dir="ltr">
                   {Array.from({ length: review.rating }).map((_, s) => (
-                    <Star key={s} className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                    <Star key={s} className="w-5 h-5 fill-amber-400 text-amber-400" />
                   ))}
                 </div>
-                <blockquote className="text-[13px] leading-relaxed text-foreground/80 flex-1">
-                  "{review.comment}"
-                </blockquote>
+                <div className="flex-1" />
                 <figcaption className="mt-3 flex items-center gap-2.5 border-t border-slate-200/60 dark:border-white/10 pt-3">
                   <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-violet-600 flex items-center justify-center text-white text-xs font-bold shrink-0">
                     {review.name.split(" ").slice(-1)[0]?.[0] ?? "؟"}
