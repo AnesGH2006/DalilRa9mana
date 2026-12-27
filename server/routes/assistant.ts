@@ -64,6 +64,9 @@ router.post("/assistant/run", async (req, res): Promise<void> => {
       schoolStage: getSchoolStageForRequest(req),
       messages: rawMessages.map(message => ({ role: message.role as "user" | "assistant", content: message.content.trim() })),
       onStep: step => sendEvent("step", step),
+      confirmedActions: Array.isArray(req.body?.confirmedActions)
+        ? req.body.confirmedActions.filter((a: unknown): a is string => typeof a === "string").slice(0, 10)
+        : undefined,
     });
     if (!res.destroyed) res.end();
   } catch (error) {

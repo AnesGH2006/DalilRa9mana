@@ -161,6 +161,7 @@ export default function ExcelSmartPage() {
       const result = await res.json() as any;
       if (!res.ok) throw new Error(result.error ?? "فشل الاستيراد");
       await saveMapping();
+      emitTaskComplete();
       setDone(`تم استيراد ${result.saved ?? students.length} تلميذ${result.autoCreated ? ` (${result.autoCreated} جديد)` : ""}`);
       toast({ title: "✓ تم الاستيراد", description: done ?? undefined });
     } catch (e: any) {
@@ -199,6 +200,7 @@ export default function ExcelSmartPage() {
       const a = document.createElement("a");
       a.href = url; a.download = data.filename; a.click();
       URL.revokeObjectURL(url);
+      emitTaskComplete();
       setDone(`تم التصدير: ${data.updatedCells} خلية في ${data.matchedStudents}/${data.totalRecords} تلميذ${data.warning ? " — " + data.warning : ""}`);
       if (data.warning) toast({ title: "تنبيه", description: data.warning });
     } catch (e: any) {

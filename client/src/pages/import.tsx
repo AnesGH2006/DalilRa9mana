@@ -11,6 +11,7 @@ import {
   Users, FolderOpen, Clock,
 } from "lucide-react";
 import { CountUp } from "@/components/count-up";
+import { emitTaskComplete } from "@/lib/task-events";
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -370,6 +371,7 @@ export default function ImportPage() {
           ));
           batchSummary.successFiles++;
           batchSummary.totalImported += data.imported ?? 0;
+          emitTaskComplete();
           batchSummary.totalSkipped  += data.skipped  ?? 0;
           if (item.detectedLevel) {
             batchSummary.byLevel[item.detectedLevel] =

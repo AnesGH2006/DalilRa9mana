@@ -32,6 +32,7 @@ import {
   RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis,
 } from "recharts";
 import { CountUp } from "@/components/count-up";
+import { emitTaskComplete } from "@/lib/task-events";
 
 const BASE = import.meta.env.BASE_URL;
 const LEVELS: Niveau[] = ["1AM", "2AM", "3AM", "4AM", "1AS", "2AS", "3AS"];
@@ -2458,6 +2459,7 @@ function ImportModal({ annee, onClose, onDone }: { annee: string; onClose: () =>
         body: JSON.stringify(payload),
       });
       const result = await res.json() as { saved: number; notFound?: string[]; autoCreated?: number };
+      emitTaskComplete();
       setProgress({ done: students.length, total: students.length });
       const autoCreatedCount = result.autoCreated ?? 0;
       if (result.notFound && result.notFound.length > 0) {

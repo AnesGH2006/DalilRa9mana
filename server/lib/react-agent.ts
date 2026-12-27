@@ -13,7 +13,7 @@ import { logger } from "./logger.js";
 import type { SchoolStage } from "../../shared/school-stage.js";
 
 export interface ReActStep {
-  type: "thinking" | "tool_call" | "tool_result" | "final";
+  type: "thinking" | "tool_call" | "tool_result" | "confirmation_required" | "final";
   tool?: string;
   tool_label?: string;
   input?: unknown;
@@ -24,6 +24,27 @@ export interface ReActStep {
 }
 
 export type StepCallback = (step: ReActStep) => void;
+
+// Tools that change external state or send messages — require explicit user confirmation.
+const CONFIRM_REQUIRED_TOOLS = new Set([
+  "messaging_dispatcher_tool",
+  "desktop_control_tool",
+  "browser_automation_webhook",
+  "fetch_parent_contacts_tool",
+  "document_drafting_tool",
+  "calendar_task_tool",
+]);
+
+function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  const obj = value as Record<string, unknown>;
+  return `{${Object.keys(obj).sort().map(k => `${JSON.stringify(k)}:${stableStringify(obj[k])}`).join(",")}}`;
+}
+
+export function actionFingerprint(tool: string, input: Record<string, unknown>): string {
+  return `${tool}:${stableStringify(input)}`;
+}
 
 const MAX_ITERATIONS = 8;
 
@@ -112,6 +133,8 @@ export async function runReActAgent(params: {
   schoolStage: SchoolStage;
   messages: Array<{ role: "user" | "assistant"; content: string }>;
   onStep: StepCallback;
+  /** Fingerprint(s) of actions the user has explicitly confirmed (actionFingerprint output). */
+  confirmedActions?: string[];
 }): Promise<string> {
 
   const client = new OpenAI({
@@ -191,6 +214,24 @@ export async function runReActAgent(params: {
         input: toolInput,
         iteration,
       });
+
+      // ── Confirmation gate: sending/changing anything needs explicit approval ──
+      if (CONFIRM_REQUIRED_TOOLS.has(toolName)) {
+        const fingerprint = actionFingerprint(toolName, toolInput);
+        if (!params.confirmedActions?.includes(fingerprint)) {
+          params.onStep({
+            type: "confirmation_required",
+            tool: toolName,
+            tool_label: toolLabel,
+            input: toolInput,
+            content: fingerprint,
+            iteration,
+          });
+          const notice = "⏸ هذا الإجراء يرسل أو يغيّر بيانات — يتطلب تأكيدك. اضغط «تأكيد التنفيذ» للمتابعة.";
+          params.onStep({ type: "final", content: notice, iteration });
+          return notice;
+        }
+      }
 
       let toolOutput: unknown;
       let success = true;

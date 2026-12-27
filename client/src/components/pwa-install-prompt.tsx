@@ -3,12 +3,14 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Download, X, Smartphone, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePwaInstall } from "@/hooks/use-pwa-install";
+import { TASK_COMPLETE_EVENT } from "@/lib/task-events";
 import { SCHOOL_STAGE } from "@/lib/deployment";
 
 export function PwaInstallPrompt() {
   const { canInstall, install, justInstalled } = usePwaInstall();
   const [show, setShow] = useState(false);
   const [dismissed, setDismissed] = useState(false);
+  const [taskDone, setTaskDone] = useState(false);
 
   useEffect(() => {
     const raw = localStorage.getItem("pwa-prompt-dismissed");
@@ -17,14 +19,21 @@ export function PwaInstallPrompt() {
     }
   }, []);
 
+  // Only prompt after the user has completed at least one real task.
   useEffect(() => {
-    if (canInstall && !dismissed) {
-      const t = setTimeout(() => setShow(true), 3000);
+    const onTask = () => setTaskDone(true);
+    window.addEventListener(TASK_COMPLETE_EVENT, onTask);
+    return () => window.removeEventListener(TASK_COMPLETE_EVENT, onTask);
+  }, []);
+
+  useEffect(() => {
+    if (canInstall && !dismissed && taskDone) {
+      const t = setTimeout(() => setShow(true), 2500);
       return () => clearTimeout(t);
     } else {
       setShow(false);
     }
-  }, [canInstall, dismissed]);
+  }, [canInstall, dismissed, taskDone]);
 
   const handleInstall = async () => {
     setShow(false);

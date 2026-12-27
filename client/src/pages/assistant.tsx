@@ -5,7 +5,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import {
   Bot, Send, User, Sparkles, AlertCircle, Database, FileText,
   Mail, Calendar, Zap, ChevronDown, ChevronRight, Download,
-  CheckCircle2, XCircle, Loader2, Cpu,
+  CheckCircle2, XCircle, Loader2, Cpu, ShieldAlert,
 } from "lucide-react";
 
 const BASE = import.meta.env.BASE_URL;
@@ -18,7 +18,7 @@ const pageVariants = {
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 interface ReActStep {
-  type: "thinking" | "tool_call" | "tool_result" | "final";
+  type: "thinking" | "tool_call" | "tool_result" | "confirmation_required" | "final";
   tool?: string;
   tool_label?: string;
   input?: unknown;
@@ -32,6 +32,7 @@ interface ChatMessage {
   content: string;
   steps?: ReActStep[];
   isStreaming?: boolean;
+  pendingConfirm?: { fingerprint: string; label: string; input: unknown };
 }
 
 // ── Tool metadata ──────────────────────────────────────────────────────────────
@@ -156,7 +157,7 @@ function ToolStepCard({ step }: { step: ReActStep }) {
 }
 
 // ── Message component ─────────────────────────────────────────────────────────
-function AssistantMessage({ msg }: { msg: ChatMessage }) {
+function AssistantMessage({ msg, onConfirm, onCancel }: { msg: ChatMessage; onConfirm?: (fp: string) => void; onCancel?: () => void }) {
   const toolSteps = (msg.steps ?? []).filter(s => s.type === "tool_call" || s.type === "tool_result");
 
   return (
@@ -173,6 +174,30 @@ function AssistantMessage({ msg }: { msg: ChatMessage }) {
         {toolSteps.length > 0 && (
           <div className="space-y-1.5 w-full">
             {toolSteps.map((step, i) => <ToolStepCard key={i} step={step} />)}
+          </div>
+        )}
+
+        {/* Confirmation card */}
+        {msg.pendingConfirm && (
+          <div className="rounded-2xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 px-4 py-3 w-full">
+            <div className="flex items-center gap-2 text-sm font-semibold text-amber-800 dark:text-amber-300 mb-1">
+              <ShieldAlert className="w-4 h-4 shrink-0" />
+              يتطلب تأكيداً قبل التنفيذ
+            </div>
+            <div className="text-xs text-amber-700 dark:text-amber-400 mb-1">{msg.pendingConfirm.label}</div>
+            {msg.pendingConfirm.input != null && (
+              <pre className="text-[11px] text-amber-800/80 dark:text-amber-300/70 bg-amber-100/60 dark:bg-amber-900/30 rounded-lg p-2 mb-2 overflow-x-auto whitespace-pre-wrap">{JSON.stringify(msg.pendingConfirm.input, null, 2)}</pre>
+            )}
+            <div className="flex gap-2">
+              <button
+                onClick={() => onConfirm?.(msg.pendingConfirm!.fingerprint)}
+                className="flex-1 text-xs font-bold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white py-2 transition-colors"
+              >تأكيد التنفيذ</button>
+              <button
+                onClick={onCancel}
+                className="flex-1 text-xs font-semibold rounded-lg border border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300 py-2 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-colors"
+              >إلغاء</button>
+            </div>
           </div>
         )}
 
@@ -222,7 +247,7 @@ export default function AssistantPage() {
     el.style.height = Math.min(el.scrollHeight, 120) + "px";
   };
 
-  const sendMessage = useCallback(async (text: string) => {
+  const sendMessage = useCallback(async (text: string, confirmedActions?: string[]) => {
     const content = text.trim();
     if (!content || loading) return;
     setError(null);
@@ -255,6 +280,7 @@ export default function AssistantPage() {
         signal: ctrl.signal,
         body: JSON.stringify({
           messages: nextMessages.slice(-16).map(m => ({ role: m.role, content: m.content })),
+          ...(confirmedActions?.length ? { confirmedActions } : {}),
         }),
       });
 
@@ -292,6 +318,15 @@ export default function AssistantPage() {
             const step = data as ReActStep;
             if (step.type === "final") {
               patchAssistant(m => ({ ...m, content: step.content ?? "", isStreaming: false }));
+            } else if (step.type === "confirmation_required") {
+              patchAssistant(m => ({
+                ...m,
+                pendingConfirm: {
+                  fingerprint: step.content ?? "",
+                  label: step.tool_label ?? step.tool ?? "",
+                  input: step.input,
+                },
+              }));
             } else {
               patchAssistant(m => ({ ...m, steps: [...(m.steps ?? []), step] }));
             }
@@ -422,7 +457,7 @@ export default function AssistantPage() {
                   className={`flex items-start gap-2.5 ${m.role === "user" ? "justify-end" : "justify-start"}`}
                 >
                   {m.role === "assistant" ? (
-                    <AssistantMessage msg={m} />
+                    <AssistantMessage msg={m} onConfirm={(fp) => { void sendMessage("أكدت — نفّذ الإجراء", [fp]); }} onCancel={() => setMessages(prev => prev.map((mm, j) => j === i ? { ...mm, pendingConfirm: undefined } : mm))} />
                   ) : (
                     <>
                       <div className="max-w-[78%] rounded-2xl rounded-se-sm bg-gradient-to-br from-blue-500 to-indigo-600 text-white px-4 py-2.5 text-sm shadow-md shadow-blue-500/20 whitespace-pre-wrap leading-relaxed">

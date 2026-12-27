@@ -12,6 +12,8 @@ export const translations: TranslationMap = {
   "nav.orient_section":   { en: "Pre-orientation", ar: "التوجيه المسبق", fr: "Pré-orientation" },
   "nav.data_section":     { en: "Data", ar: "البيانات", fr: "Données" },
   "nav.more_section":     { en: "More", ar: "المزيد", fr: "Plus" },
+  "nav.group_home":        { en: "Home", ar: "الرئيسية", fr: "Accueil" },
+  "nav.group_orient":      { en: "Guidance", ar: "التوجيه", fr: "Orientation" },
 
   // Nav items
   "nav.dashboard":    { en: "Dashboard",       ar: "لوحة التحكم",       fr: "Tableau de bord" },
@@ -47,6 +49,12 @@ export const translations: TranslationMap = {
   "nav.import":           { en: "Import Data",          ar: "استيراد البيانات",          fr: "Importer des données" },
   "nav.excel_injection":  { en: "Excel Data Injection",  ar: "حقن البيانات في Excel",      fr: "Injection Excel" },
   "nav.excel_smart":     { en: "Smart Excel Import",    ar: "استيراد Excel الذكي",          fr: "Import Excel intelligent" },
+  "nav.sms":              { en: "SMS Messages",         ar: "الرسائل SMS",                fr: "Messages SMS" },
+  "nav.school_life":      { en: "School Life",          ar: "الحياة المدرسية",            fr: "Vie scolaire" },
+  "nav.announcements":    { en: "Announcements",        ar: "الإعلانات",                 fr: "Annonces" },
+  "nav.staff_attendance": { en: "Staff Attendance",     ar: "حضور الطاقم",                fr: "Présence du personnel" },
+  "nav.weekly_report":    { en: "Weekly Report",        ar: "التقرير الأسبوعي",           fr: "Rapport hebdomadaire" },
+  "nav.subject_analysis": { en: "Subject Analysis",     ar: "تحليل المادة",               fr: "Analyse de matière" },
   "nav.archive":      { en: "Archive",         ar: "أرشفة البيانات",  fr: "Archivage" },
   "nav.settings":     { en: "School Info",     ar: "معلومات المؤسسة", fr: "Infos établissement" },
   "nav.account":      { en: "Account",         ar: "معلومات الحساب",  fr: "Compte" },

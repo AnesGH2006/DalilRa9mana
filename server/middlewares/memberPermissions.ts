@@ -20,10 +20,27 @@ const PATH_PERMISSIONS: Array<[RegExp, StaffPermission]> = [
   [/^\/v1\/(?:pedagogy|ai|notifications\/disciplinary)(?:\/|$)/, "pedagogy"],
 ];
 
+// Owner-level surfaces members must never reach (school settings, backups,
+// agent control, demo seeding, platform admin).
+const OWNER_ONLY: Array<{ pattern: RegExp; methods?: string[] }> = [
+  { pattern: /^\/backup(?:\/|$)/ },
+  { pattern: /^\/agent\/(token|tokens|command|status|upload-excel|folders|logs)(?:\/|$)/ },
+  { pattern: /^\/demo\// },
+  { pattern: /^\/admin(?:\/|$)/ },
+  { pattern: /^\/school(?:\/|$)/, methods: ["PUT", "PATCH", "DELETE"] },
+];
+
 export function memberPermissionMiddleware(req: Request, res: Response, next: NextFunction): void {
   const member = req.memberContext;
   if (!member || member.role === "parent") {
     next();
+    return;
+  }
+
+  const ownerBlocked = OWNER_ONLY.some(({ pattern, methods }) =>
+    pattern.test(req.path) && (!methods || methods.includes(req.method)));
+  if (ownerBlocked) {
+    res.status(403).json({ error: "This action is reserved for the school owner" });
     return;
   }
 

@@ -264,6 +264,78 @@ const SECTIONS: SectionDef[] = [
   },
 ];
 
+// ── Top-menu groups (5 menus) ────────────────────────────────────────────────
+// The desktop top bar shows five menus; each gathers whole sections plus
+// optional per-item include/exclude rules. Every page stays reachable.
+interface TopGroupMember { section: string; only?: string[]; exclude?: string[] }
+interface TopGroupDef {
+  id: string; labelKey: string; icon: React.ElementType; color: string;
+  members: TopGroupMember[];
+}
+
+const TOP_GROUPS: TopGroupDef[] = [
+  {
+    id: "home", labelKey: "nav.group_home", icon: LayoutDashboard, color: "text-blue-400",
+    members: [
+      { section: "child" },
+      { section: "students", only: ["/", "/guide"] },
+      { section: "school-life" },
+    ],
+  },
+  {
+    id: "students", labelKey: "nav.students_section", icon: Users, color: "text-sky-400",
+    members: [
+      { section: "students", exclude: ["/", "/guide"] },
+      { section: "data", exclude: ["/agent"] },
+    ],
+  },
+  {
+    id: "results", labelKey: "nav.results_section", icon: ClipboardList, color: "text-violet-400",
+    members: [
+      { section: "results" },
+      { section: "yearend" },
+      { section: "analytics" },
+    ],
+  },
+  {
+    id: "orient", labelKey: "nav.group_orient", icon: Compass, color: "text-amber-400",
+    members: [
+      { section: "orient" },
+      { section: "planning" },
+    ],
+  },
+  {
+    id: "more", labelKey: "nav.more_section", icon: Settings, color: "text-slate-400",
+    members: [
+      { section: "assistant" },
+      { section: "data", only: ["/agent"] },
+      { section: "more" },
+    ],
+  },
+];
+
+interface TopGroup extends TopGroupDef { items: NavItemDef[] }
+
+/** Flatten the permission-filtered sections into the five top-menu groups. */
+function buildTopGroups(sections: SectionDef[]): TopGroup[] {
+  const seen = new Set<string>();
+  return TOP_GROUPS.map(group => {
+    const items: NavItemDef[] = [];
+    for (const member of group.members) {
+      const section = sections.find(sec => sec.id === member.section);
+      if (!section) continue;
+      for (const item of section.items) {
+        if (member.only && !member.only.includes(item.href)) continue;
+        if (member.exclude?.includes(item.href)) continue;
+        if (seen.has(`${group.id}:${item.href}`)) continue;
+        seen.add(`${group.id}:${item.href}`);
+        items.push(item);
+      }
+    }
+    return { ...group, items };
+  }).filter(group => group.items.length > 0);
+}
+
 // Nav sections shown to PARENT sub-accounts (read-only child view)
 const PARENT_SECTIONS: SectionDef[] = [
   {
@@ -279,18 +351,24 @@ const PARENT_SECTIONS: SectionDef[] = [
 
 /** Choose the nav sections to display based on the logged-in user's role. */
 function getNavSections(user: import("@/hooks/use-auth").AuthUser | null): SectionDef[] {
-  const stageSections = SCHOOL_STAGE === "lycee"
-    ? SECTIONS.map(section => {
-      const items = section.items.filter(item => {
-        if (section.id === "orient") return item.href === "/orientation";
-        if (section.id === "results") return item.href !== "/bem" && item.href !== "/orientation-results";
-        if (section.id === "yearend") return item.href !== "/yearend/guides";
-        return true;
-      });
-      if (section.id === "results") items.push({ href: "/bac-results", icon: GraduationCap, labelKey: "nav.bac_results" });
-      return { ...section, items };
-    }).filter(section => section.items.length > 0)
-    : SECTIONS;
+  const stageSections = SECTIONS.map(section => {
+    const items = section.items.filter(item => {
+      if (section.id === "orient") {
+        // /orientation is the lycée workflow — moyen schools use /preorient/* instead.
+        return SCHOOL_STAGE === "lycee" ? item.href === "/orientation" : item.href !== "/orientation";
+      }
+      if (section.id === "results") {
+        if (SCHOOL_STAGE === "lycee") return item.href !== "/bem" && item.href !== "/orientation-results";
+        return item.href !== "/bac-results";
+      }
+      if (section.id === "yearend" && SCHOOL_STAGE === "lycee") return item.href !== "/yearend/guides";
+      return true;
+    });
+    if (SCHOOL_STAGE === "lycee" && section.id === "results") {
+      items.push({ href: "/bac-results", icon: GraduationCap, labelKey: "nav.bac_results" });
+    }
+    return { ...section, items };
+  }).filter(section => section.items.length > 0);
   const role = user?.memberContext?.role;
   if (role === "parent")  return PARENT_SECTIONS;
   const isStandaloneStaffPlan = user?.subscriptionPlan === "staff"
@@ -907,14 +985,15 @@ function TopNav() {
     && !user.memberContext
     && user.role !== "admin";
   const sections = getNavSections(user);
+  const groups = buildTopGroups(sections);
 
-  // Auto-open section containing active route
+  // Auto-open the top-menu group containing the active route
   useEffect(() => {
-    const active = sections.find(s => sectionHasActive(s, loc));
+    const active = groups.find(g => g.items.some(item => isActive(item.href, loc)));
     if (active) setOpenSection(active.id);
   }, [loc]);
 
-  const activeSection = sections.find(s => s.id === openSection);
+  const activeGroup = groups.find(g => g.id === openSection);
 
   return (
     <>
@@ -950,14 +1029,14 @@ function TopNav() {
 
         {/* Section buttons — scrollable, desktop only */}
         <nav className="hidden lg:flex items-center gap-0.5 overflow-x-auto flex-1 scrollbar-none px-1 min-w-0">
-          {sections.map(section => {
-            const hasActive = sectionHasActive(section, loc);
-            const isOpen = openSection === section.id;
+          {groups.map(group => {
+            const hasActive = group.items.some(item => isActive(item.href, loc));
+            const isOpen = openSection === group.id;
             return (
               <motion.button
-                key={section.id}
-                onClick={() => setOpenSection(isOpen ? null : section.id)}
-                title={t(section.labelKey)}
+                key={group.id}
+                onClick={() => setOpenSection(isOpen ? null : group.id)}
+                title={t(group.labelKey)}
                 className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-all shrink-0 ${
                   isOpen || hasActive
                     ? "bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300"
@@ -965,8 +1044,8 @@ function TopNav() {
                 }`}
                 whileTap={{ scale: 0.96 }}
               >
-                <section.icon className={`w-4 h-4 ${hasActive || isOpen ? section.color : ""}`} />
-                <span className="hidden xl:inline">{t(section.labelKey)}</span>
+                <group.icon className={`w-4 h-4 ${hasActive || isOpen ? group.color : ""}`} />
+                <span className="hidden xl:inline">{t(group.labelKey)}</span>
                 <motion.div animate={{ rotate: isOpen ? 180 : 0 }} transition={{ duration: 0.2 }} className="hidden xl:block">
                   <ChevronDown className="w-3 h-3 opacity-60" />
                 </motion.div>
@@ -1041,9 +1120,9 @@ function TopNav() {
 
       {/* Secondary nav — sub-items of open section (desktop) */}
       <AnimatePresence>
-        {activeSection && (
+        {activeGroup && (
           <motion.div
-            key={activeSection.id}
+            key={activeGroup.id}
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }}
@@ -1051,7 +1130,7 @@ function TopNav() {
             className="hidden lg:block border-b bg-card/70 backdrop-blur shrink-0 z-20 relative overflow-hidden"
           >
             <div className="flex items-center gap-0.5 px-4 py-1.5 overflow-x-auto scrollbar-none">
-              {activeSection.items.map(item => {
+              {activeGroup.items.map(item => {
                 const active = isActive(item.href, loc);
                 return (
                   <Link key={item.href} href={item.href}>
